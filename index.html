@@ -214,7 +214,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 /* ======================= REAGENT DATA ======================= */
-const CATS = {acid:'Acids',base:'Bases',salt:'Salts',metal:'Metals & solids',ind:'Indicators',org:'Organic & others'};
+const CATS = {acid:'Acids',base:'Bases',salt:'Salts',metal:'Metals & solids',gas:'Gases & elements',ind:'Indicators',org:'Organic & others'};
 const R = [
  ['water','Distilled water','H₂O','org','#bfe6ff'],
  ['hcl','Dilute hydrochloric acid','HCl','acid','#e6f3ff'],
@@ -255,6 +255,13 @@ const R = [
  ['cuo','Copper(II) oxide powder','CuO','metal','#222'],
  ['mno2','Manganese dioxide','MnO₂','metal','#333'],
  ['sulphur','Sulphur powder','S','metal','#f4e04d'],
+ ['h2','Hydrogen gas (cylinder)','H₂','gas','#e8f4ff'],
+ ['o2','Oxygen gas (cylinder)','O₂','gas','#dff5ff'],
+ ['co2','Carbon dioxide gas (cylinder)','CO₂','gas','#eeeeee'],
+ ['n2','Nitrogen gas (cylinder)','N₂','gas','#e9ecef'],
+ ['cl2','Chlorine gas (cylinder)','Cl₂','gas','#cfe86a'],
+ ['he','Helium gas (cylinder)','He','gas','#f4e6ff'],
+ ['carbon','Charcoal powder (carbon)','C','metal','#1a1a1a'],
  ['phph','Phenolphthalein','Indicator','ind','#fff'],
  ['mo','Methyl orange','Indicator','ind','#f08a2e'],
  ['ui','Universal indicator','Indicator','ind','#79c96f'],
@@ -271,7 +278,9 @@ const R = [
  ['soap','Soap solution','Soap','org','#eef'],
 ].map(a=>({id:a[0],name:a[1],formula:a[2],cat:a[3],color:a[4]}));
 const RI = Object.fromEntries(R.map(r=>[r.id,r]));
-const ACID = {hcl:3,h2so4:3,hno3:3,vinegar:1,citric:1,lemon:1};
+const ACID = {hcl:3,h2so4:3,hno3:3,vinegar:1,citric:1,lemon:1,co2:.3};
+const GASES=['h2','o2','co2','n2','cl2','he'];
+const liqCount=()=>beaker.filter(i=>!GASES.includes(i)).length;
 const BASE = {naoh:3,koh:3,limewater:2,nh4oh:1,nahco3:.5,na2co3:1,milkmag:1};
 const CHLORIDE = ['nacl','hcl','cacl2','nh4cl','bacl2','fecl3'];
 const SULPHATE = ['h2so4','na2so4','cuso4','feso4'];
@@ -280,7 +289,25 @@ const CARBONATE = ['nahco3','na2co3','marble'];
 /* ======================= REACTION RULES ======================= */
 /* each: need (all present; sub-arrays = any-of), when(st), fx: {color, ppt, gas, dT, light, smell, msg, eq} */
 const RULES = [
- {need:[Object.keys(ACID),Object.keys(BASE)], fx:{dT:6, msg:'The beaker feels warm — neutralisation is exothermic; a salt and water form.', eq:s=>s.has('hcl')&&s.has('naoh')?'HCl + NaOH → NaCl + H₂O':s.has('h2so4')&&s.has('naoh')?'H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O':'Acid + Base → Salt + Water'}},
+ {need:['h2'], when:s=>!s.has('o2'), fx:{gas:1,gasT:'H2', msg:'Colourless, odourless hydrogen collects in the beaker — it is lighter than air, so keep it covered.'}},
+ {need:['o2'], when:s=>!s.has('h2')&&!s.heats, fx:{gas:1,gasT:'O2', msg:'Colourless oxygen gas fills the beaker — a glowing splint would relight in it.'}},
+ {need:['co2'], fx:{gas:1,gasT:'CO2', msg:'Carbon dioxide — denser than air, it sinks and pools in the beaker; dissolved in water it is weakly acidic.'}},
+ {need:['n2'], fx:{gas:1,gasT:'N2', msg:'Nitrogen gas — inert at room temperature. A burning splint simply goes out.'}},
+ {need:['he'], fx:{gas:1,gasT:'He', msg:'Helium — a noble gas; it does not react with anything here (and floats away if you are not careful).'}},
+ {need:['cl2'], fx:{gas:1,gasT:'Cl2',color:'#d7e87a',smell:'choking, pungent (chlorine) — fume cupboard only!', msg:'A pale yellow-green gas with a choking smell — chlorine. Keep the sash down.'}},
+ {need:['cl2','ki'], fx:{color:'#8b4513', msg:'The solution turns brown — chlorine, more reactive, displaces iodine from potassium iodide.', eq:'Cl₂ + 2KI → 2KCl + I₂'}},
+ {need:['cl2',['litmus','ui','mo']], fx:{color:'#f4f4ec', msg:'The indicator is bleached colourless — chlorine in water forms chloric(I) acid, a bleach.', eq:'Cl₂ + H₂O → HCl + HOCl'}},
+ {need:['cl2',['naoh','koh']], fx:{color:'#f2f6e0', msg:'Chlorine dissolves in the alkali to make a bleach solution (sodium hypochlorite).', eq:'Cl₂ + 2NaOH → NaCl + NaOCl + H₂O'}},
+ {need:['limewater','co2'], fx:{ppt:'#f4f4f4',color:'#e9eef0', msg:'Lime water turns milky — carbon dioxide forms insoluble calcium carbonate.', eq:'Ca(OH)₂ + CO₂ → CaCO₃↓ + H₂O'}},
+ {need:['h2','o2'], when:s=>s.heats>0, fx:{light:3,gas:0,color:'#bfe6ff',dT:30, msg:'POP! A loud bang and a flash — hydrogen and oxygen combine explosively to form water droplets on the glass.', eq:'2H₂ + O₂ → 2H₂O'}},
+ {need:['h2','o2'], when:s=>s.heats===0, fx:{gas:1,gasT:'H2', msg:'A mixture of hydrogen and oxygen — nothing happens until a flame reaches it. Stand back!'}},
+ {need:['carbon','o2'], when:s=>s.heats>0, fx:{light:1,color:'#ff7a1a',gas:2,gasT:'CO2',dT:60, msg:'The charcoal glows bright orange and burns away in the oxygen, giving off carbon dioxide.', eq:'C + O₂ → CO₂'}},
+ {need:['sulphur','o2'], when:s=>s.heats>0, fx:{light:1,color:'#6aa6ff',gas:2,gasT:'SO2',dT:20,smell:'sharp, choking (sulphur dioxide)', msg:'Sulphur burns with a small blue flame, giving choking sulphur dioxide fumes — acidic gas.', eq:'S + O₂ → SO₂'}},
+ {need:['fe','o2'], when:s=>s.heats>0, fx:{light:2,color:'#ffd27a',ppt:'#333333',dT:40, msg:'The iron wool sparkles and sputters brightly in oxygen, leaving black iron oxide.', eq:'3Fe + 2O₂ → Fe₃O₄'}},
+ {need:['mg','o2'], when:s=>s.heats>0, fx:{light:3,color:'#ffffff',ppt:'#ffffff', msg:'Blinding white light — magnesium burns even more fiercely in pure oxygen, leaving white magnesium oxide.', eq:'2Mg + O₂ → 2MgO'}},
+ {need:['cuo','carbon'], when:s=>s.heats>0, fx:{color:'#b87333',ppt:'#b87333',gas:1,gasT:'CO2', msg:'The black mixture turns pink-brown as carbon reduces copper oxide to copper metal; CO₂ is given off.', eq:'2CuO + C → 2Cu + CO₂'}},
+ {need:['cuo','h2'], when:s=>s.heats>0, fx:{color:'#b87333',ppt:'#b87333', msg:'Hydrogen reduces the hot black copper oxide to shiny pink copper, and water vapour forms.', eq:'CuO + H₂ → Cu + H₂O'}},
+ {need:[Object.keys(ACID).filter(a=>a!=='co2'),Object.keys(BASE)], fx:{dT:6, msg:'The beaker feels warm — neutralisation is exothermic; a salt and water form.', eq:s=>s.has('hcl')&&s.has('naoh')?'HCl + NaOH → NaCl + H₂O':s.has('h2so4')&&s.has('naoh')?'H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O':'Acid + Base → Salt + Water'}},
  {need:['zn'], when:s=>s.net>0, fx:{gas:2,gasT:'H2', msg:'Bubbles of hydrogen gas rise from the zinc granules.', eq:'Zn + 2HCl → ZnCl₂ + H₂↑'}},
  {need:['mg'], when:s=>s.net>0, fx:{gas:3,gasT:'H2',dT:12, msg:'Magnesium reacts vigorously — rapid fizzing and the beaker gets hot. A pop test would confirm hydrogen.', eq:'Mg + 2HCl → MgCl₂ + H₂↑'}},
  {need:['fe'], when:s=>s.net>0, fx:{gas:1,gasT:'H2',color:'#cfe9d4', msg:'Slow bubbling of hydrogen; the solution turns pale green as iron(II) ions form.', eq:'Fe + H₂SO₄ → FeSO₄ + H₂↑'}},
@@ -362,6 +389,17 @@ const EXPS = [
  ['Carbonate + calcium chloride','White CaCO₃ precipitate.',[['na2co3'],['cacl2']]],
  ['Hard water & soap scum','Calcium ions stop lather.',[['water'],['cacl2'],['soap'],['stir','Stir']]],
  ['Copper + nitric acid','Brown fumes and a blue solution.',[['hno3'],['cu']]],
+ ['Hydrogen pop test','Collect hydrogen and test it with a lit splint.',[['h2'],['light','Light the burner'],['splint','Splint test']]],
+ ['Oxygen relights a glowing splint','The classic test for oxygen.',[['o2'],['light','Light the burner'],['splint','Splint test']]],
+ ['CO₂ turns lime water milky','Bubble carbon dioxide into lime water.',[['limewater'],['co2']]],
+ ['Nitrogen — an inert gas','Compare with oxygen: the splint goes out.',[['n2'],['light','Light the burner'],['splint','Splint test']]],
+ ['Chlorine displaces iodine','A halogen displacement reaction.',[['water'],['ki'],['cl2']]],
+ ['Chlorine bleaches litmus','Chlorine water as a bleach.',[['water'],['litmus'],['cl2']]],
+ ['Burning charcoal in oxygen','Carbon + oxygen → carbon dioxide.',[['carbon'],['o2'],['light','Light the burner'],['heat','Heat']]],
+ ['Sulphur burns in oxygen','Blue flame and an acidic gas.',[['sulphur'],['o2'],['light','Light the burner'],['heat','Heat'],['smell','Waft & smell']]],
+ ['Iron wool sparkles in oxygen','Iron + oxygen → iron oxide.',[['fe'],['o2'],['light','Light the burner'],['heat','Heat']]],
+ ['Reduction of copper oxide','Carbon takes the oxygen from copper oxide.',[['cuo'],['carbon'],['stir','Stir'],['light','Light the burner'],['heat','Heat']]],
+ ['Hydrogen + oxygen → water','The explosive synthesis of water (demo).',[['h2'],['o2'],['light','Light the burner'],['heat','Heat']]],
 ].map((e,i)=>({id:'e'+i,title:e[0],desc:e[1],steps:e[2].map(s=>({a:s[0],label:s[1]||('Add '+RI[s[0]].name)}))}));
 
 /* ======================= STATE ======================= */
@@ -513,10 +551,10 @@ function addReagent(id){
   beaker.push(id); stirred=false; note(`Added ${r.name} (${r.formula}).`); render(); progress(id); reactMates(id);
 }
 $('#stir').onclick=()=>{if(!beaker.length)return toast('Nothing to stir.');if(!haveTool('glassrod','stir with a glass rod, please.'))return;stirred=true;note('Stirred the mixture.');render();progress('stir');player.stir=1;};
-$('#light').onclick=()=>{if(!geared())return toast('Safety gear first!');if(!lit&&!haveTool('lighter','you need the lighter to light the burner.'))return;lit=!lit;setFlame(lit);$('#light').textContent=lit?'🔥 Turn off burner':'🔥 Light burner';note(lit?'Lit the Bunsen burner.':'Turned off the Bunsen burner.');toast(lit?'Burner lit — blue flame.':'Burner off.');};
+$('#light').onclick=()=>{if(!geared())return toast('Safety gear first!');if(!lit&&!haveTool('lighter','you need the lighter to light the burner.'))return;lit=!lit;setFlame(lit);$('#light').textContent=lit?'🔥 Turn off burner':'🔥 Light burner';if(lit)progress('light');note(lit?'Lit the Bunsen burner.':'Turned off the Bunsen burner.');toast(lit?'Burner lit — blue flame.':'Burner off.');};
 $('#heat').onclick=()=>{if(!geared())return toast('Safety gear first!');if(!lit)return toast('Light the burner first.');if(!beaker.length){toast('Never heat an empty beaker!');if(sim)say('teacher','Don\'t heat an empty beaker, '+first()+'!');return;}heats++;note('Heated the beaker over the Bunsen burner.');render();progress('heat');if(Math.random()<.4)say(rnd(MATES).id,rnd(['Careful, that\'s hot!','Use the tongs!','I love the burner part.']));};
 $('#empty').onclick=()=>{if(temp>60&&!haveTool('tongs','that beaker is hot — use tongs!'))return;emptyBeaker(false);};
-$('#splint').onclick=()=>{if(!haveTool('splints'))return;if(!lit)return toast('Light the burner to light the splint.');const s=evaluate();let r;if(s.gasT==='H2')r='Squeaky POP! — the gas is hydrogen.';else if(s.gasT==='O2')r='The glowing splint relights brightly — the gas is oxygen.';else if(s.gasT==='CO2')r='The burning splint goes out — carbon dioxide does not support burning.';else r='Nothing happens — no gas is being produced.';note('Splint test: '+r);toast(r);if(sim&&s.gasT)setTimeout(()=>say(rnd(MATES).id,rnd(['Did yours pop?!','Ooh I heard that from here.','Classic gas test.'])),1200);};
+$('#splint').onclick=()=>{if(!haveTool('splints'))return;if(!lit)return toast('Light the burner to light the splint.');const s=evaluate();let r;if(s.gasT==='H2')r='Squeaky POP! — the gas is hydrogen.';else if(s.gasT==='O2')r='The glowing splint relights brightly — the gas is oxygen.';else if(s.gasT==='CO2')r='The burning splint goes out — carbon dioxide does not support burning.';else if(s.gasT==='N2'||s.gasT==='He')r='The splint goes out at once — this gas is inert.';else if(s.gasT==='Cl2')r='The splint burns with a smoky, sooty flame in chlorine.';else if(s.gasT==='SO2')r='The splint goes out — sulphur dioxide does not support burning.';else r='Nothing happens — no gas is being produced.';note('Splint test: '+r);toast(r);if(sim&&s.gasT)setTimeout(()=>say(rnd(MATES).id,rnd(['Did yours pop?!','Ooh I heard that from here.','Classic gas test.'])),1200);};
 function emptyBeaker(silent){beaker=[];temp=25;heats=0;stirred=false;lastMsg='';if(!silent)note('Emptied and rinsed the beaker.');render();}
 $('#testph').onclick=()=>{if(!beaker.length)return toast('Add something first.');if(!haveTool('phpaper'))return;const s=evaluate();note(`pH paper reading: ${s.ph} — ${phWord(s.ph)}.`);toast(`pH paper: ${s.ph} (${phWord(s.ph)})`);progress('testph');};
 $('#smell').onclick=()=>{if(!beaker.length)return toast('Nothing to smell.');const s=evaluate();const sm=s.smell||'nothing unusual';note('Wafted vapours towards nose: smells '+sm+'.');toast('Smell: '+sm);progress('smell');};
@@ -720,6 +758,8 @@ function mkBottle(r,name,formula,color,solid){const g=new THREE.Group();const bo
   lathe([[0,0],[.085,0],[.09,.02],[.09,.26],[.07,.3],[.045,.32],[.045,.36]],body,0,0,0,g);cyl(.05,.05,.05,M({color:0x222222,roughness:.5}),0,.38,0,g,12);
   if(!solid){cyl(.075,.075,.22,M({color:new THREE.Color(color),transparent:true,opacity:.9}),0,.12,0,g);}
   const lab=new THREE.Mesh(new THREE.CylinderGeometry(.092,.092,.13,24,1,true,-.9,1.8),M({map:labelTex(name,formula),roughness:.8}));lab.position.y=.15;g.add(lab);return g;}
+function mkGasCyl(name,formula,color){const g=new THREE.Group();const steel=M({color:0xb9bec2,metalness:.8,roughness:.3});cyl(.07,.07,.38,steel,0,.19,0,g,20);mesh(new THREE.SphereGeometry(.07,16,10,0,Math.PI*2,0,Math.PI/2),steel,0,.38,0,g);cyl(.02,.02,.06,brassMat,0,.43,0,g,10);box(.07,.015,.015,M({color:0xc62828}),.02,.45,0,g);cyl(.072,.072,.06,M({color:new THREE.Color(color)}),0,.3,0,g,20);
+  const lab=new THREE.Mesh(new THREE.CylinderGeometry(.072,.072,.12,24,1,true,-.9,1.8),M({map:labelTex(name.replace(' (cylinder)',''),formula),roughness:.8}));lab.position.y=.17;g.add(lab);return g;}
 function mkTestTubeRack(x,y,z,colors){const g=new THREE.Group();g.position.set(x,y,z);box(.46,.03,.14,M({map:TEX.wood}),0,.015,0,g);box(.46,.02,.14,M({map:TEX.wood}),0,.16,0,g);box(.02,.16,.14,M({map:TEX.wood}),-.22,.09,0,g);box(.02,.16,.14,M({map:TEX.wood}),.22,.09,0,g);
   colors.forEach((c,i)=>{const x2=-.15+i*.1;lathe([[0,0],[.02,0],[.022,.02],[.022,.24],[.026,.25]],glassMat,x2,.04,0,g);cyl(.018,.018,.1,M({color:new THREE.Color(c),transparent:true,opacity:.85}),x2,.1,0,g,12);});scene.add(g);return g;}
 function mkBurette(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);box(.3,.03,.2,M({color:0x333333,metalness:.5,roughness:.5}),0,.015,0,g);cyl(.012,.012,.9,chromeMat,-.1,.46,0,g);box(.12,.03,.03,chromeMat,-.04,.65,0,g);cyl(.016,.016,.7,glassMat,.02,.5,0,g);cyl(.014,.014,.4,M({color:0xf05fa8,transparent:true,opacity:.75}),.02,.35,0,g);box(.04,.03,.02,M({color:0x4fa3ff}),.02,.15,0,g);const bb=mkBeaker(.08,.2);bb.position.set(.02,0,0);g.add(bb);scene.add(g);return g;}
@@ -824,32 +864,32 @@ function init3D(){
   const dg=new THREE.Group();dg.position.set(W/2-.06,0,5);scene.add(dg);box(.1,2.3,1.1,M({color:0x5c4733,map:TEX.wood}),0,1.15,0,dg);box(.14,2.4,1.24,M({color:0x3a2a1c}),-.02,1.2,0,dg).castShadow=false;box(.12,.6,.3,M({color:0xcfe8f0,transparent:true,opacity:.5}),0,1.6,.15,dg);box(.04,.04,.5,chromeMat,-.08,1.05,0,dg);cyl(.02,.02,.1,chromeMat,-.08,1.05,-.3,dg);
   const exitT=tex(256,96,(g,w,h)=>{g.fillStyle='#0a7a3a';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.font='bold 60px Inter';g.textAlign='center';g.fillText('EXIT',w/2,70);});mesh(new THREE.BoxGeometry(.06,.3,.8),new THREE.MeshBasicMaterial({map:exitT}),-.1,2.75,0,dg,false);
   // posters, whiteboard, clock (back wall)
-  const pst=(k,x,w,h)=>{mesh(new THREE.PlaneGeometry(w,h),M({map:posterTex(k),roughness:.9}),x,2.45,-D/2+.03,scene,false);box(w+.08,h+.08,.03,M({color:0x222222}),x,2.45,-D/2+.015);};
-  pst('pt',-6.2,2.4,2.4);pst('safety',6.2,1.8,1.8);
+  const pst=(k,x,w,h)=>{const p=mesh(new THREE.PlaneGeometry(w,h),M({map:posterTex(k),roughness:.9}),x,2.3,D/2-.03,scene,false);p.rotation.y=Math.PI;box(w+.08,h+.08,.03,M({color:0x222222}),x,2.3,D/2-.015);};
+  pst('pt',-3,2.6,2.6);pst('safety',3,2,2);
   const wb=tex(1024,400,(g,w,h)=>{g.fillStyle='#fdfdfd';g.fillRect(0,0,w,h);g.fillStyle='#1b3a8a';g.font='44px Caveat,cursive';g.fillText('Today: Acids, Bases & Salts',40,70);g.font='38px Caveat,cursive';g.fillText('Acid + Base  →  Salt + Water   (neutralisation, exothermic)',40,140);g.fillText('Metal + Acid  →  Salt + H₂↑      Carbonate + Acid  →  Salt + H₂O + CO₂↑',40,200);g.fillStyle='#0e7c6b';g.fillText('Indicators: litmus · phenolphthalein · methyl orange · universal',40,260);g.fillStyle='#c63d3d';g.font='bold 40px Caveat,cursive';g.fillText('Goggles ON!  Acid into water!',40,340);g.strokeStyle='#c63d3d';g.lineWidth=3;g.strokeRect(20,300,560,60);});
-  mesh(new THREE.PlaneGeometry(5.2,2.05),new THREE.MeshBasicMaterial({map:wb}),0,2.35,-D/2+.04,scene,false);box(5.35,2.2,.04,M({color:0xcfd4d8,metalness:.6,roughness:.4}),0,2.35,-D/2+.02);box(5.2,.04,.12,M({color:0xcfd4d8,metalness:.6}),0,1.3,-D/2+.08);
-  [0x1b3a8a,0xc63d3d,0x0e7c6b].forEach((c,i)=>{const mk=cyl(.012,.012,.12,M({color:c}),-.4+i*.15,1.33,-D/2+.1);mk.rotation.z=Math.PI/2;});
-  const clk=new THREE.Group();clk.position.set(0,3.15,-D/2+.03);scene.add(clk);mesh(new THREE.CircleGeometry(.28,32),new THREE.MeshBasicMaterial({color:0xffffff}),0,0,0,clk,false);mesh(new THREE.RingGeometry(.27,.31,32),M({color:0x222222}),0,0,.002,clk,false);
+  mesh(new THREE.PlaneGeometry(4.4,1.75),new THREE.MeshBasicMaterial({map:wb}),3.6,2.3,-D/2+.06,scene,false);box(4.55,1.9,.04,M({color:0xcfd4d8,metalness:.6,roughness:.4}),3.6,2.3,-D/2+.02);box(4.4,.04,.12,M({color:0xcfd4d8,metalness:.6}),3.6,1.35,-D/2+.08);
+  [0x1b3a8a,0xc63d3d,0x0e7c6b].forEach((c,i)=>{const mk=cyl(.012,.012,.12,M({color:c}),3.2+i*.15,1.38,-D/2+.1);mk.rotation.z=Math.PI/2;});
+  const clk=new THREE.Group();clk.position.set(0,3.05,D/2-.03);clk.rotation.y=Math.PI;scene.add(clk);mesh(new THREE.CircleGeometry(.28,32),new THREE.MeshBasicMaterial({color:0xffffff}),0,0,0,clk,false);mesh(new THREE.RingGeometry(.27,.31,32),M({color:0x222222}),0,0,.002,clk,false);
   for(let i=0;i<12;i++){const t=mesh(new THREE.BoxGeometry(.015,i%3?.03:.05,.002),new THREE.MeshBasicMaterial({color:0x222222}),Math.sin(i*Math.PI/6)*.23,Math.cos(i*Math.PI/6)*.23,.003,clk,false);t.rotation.z=-i*Math.PI/6;}
   const hh=new THREE.Mesh(new THREE.PlaneGeometry(.03,.15).translate(0,.07,0),new THREE.MeshBasicMaterial({color:0x222222}));hh.position.z=.004;const mm=new THREE.Mesh(new THREE.PlaneGeometry(.02,.22).translate(0,.1,0),new THREE.MeshBasicMaterial({color:0x222222}));mm.position.z=.005;clk.add(hh,mm);clockHands=[hh,mm];
   // back wall: base cabinets + shelves full of labelled bottles + glass cabinet
-  box(10.6,.9,.62,M({map:TEX.wood,roughness:.7}),0,.45,-D/2+.33);box(10.8,.05,.7,M({map:TEX.epoxy,roughness:.35}),0,.92,-D/2+.36);
-  for(let i=0;i<6;i++){box(1.6,.75,.02,M({map:TEX.wood,color:0xa88a66}),-4.4+i*1.76,.45,-D/2+.65);box(.02,.14,.03,chromeMat,-4.4+i*1.76+.6,.45,-D/2+.67);}
-  [1.35,1.85,2.35].forEach((y,row)=>{box(10.6,.04,.42,M({map:TEX.wood}),0,y,-D/2+.24);box(10.6,.03,.03,M({color:0x6b533c}),0,y+.02,-D/2+.45);
-    R.slice(row*18,row*18+18).forEach((r,i)=>{const b=mkBottle(.09,r.name,r.formula,r.color,['zn','mg','fe','cu','al','na','marble','cuo','mno2','sulphur','sugar'].includes(r.id));b.position.set(-5+i*.59,y+.02,-D/2+.24);b.rotation.y=(Math.random()-.5)*.3;scene.add(b);registerPick(b,{type:'reagent',id:r.id,name:r.name+' ('+r.formula+')'});b.userData.home={pos:b.position.clone(),rot:b.rotation.clone()};bottleById[r.id]=bottleById[r.id]||b;});});
+  box(8.6,.9,.62,M({map:TEX.wood,roughness:.7}),-3.4,.45,-D/2+.33);box(8.8,.05,.7,M({map:TEX.epoxy,roughness:.35}),-3.4,.92,-D/2+.36);
+  for(let i=0;i<5;i++){box(1.6,.75,.02,M({map:TEX.wood,color:0xa88a66}),-6.9+i*1.75,.45,-D/2+.65);box(.02,.14,.03,chromeMat,-6.9+i*1.75+.6,.45,-D/2+.67);}
+  [1.35,1.85,2.35,2.85].forEach((y,row)=>{box(8.4,.04,.42,M({map:TEX.wood}),-3.4,y,-D/2+.24);box(8.4,.03,.03,M({color:0x6b533c}),-3.4,y+.02,-D/2+.45);
+    R.slice(row*16,row*16+16).forEach((r,i)=>{const b=GASES.includes(r.id)?mkGasCyl(r.name,r.formula,r.color):mkBottle(.09,r.name,r.formula,r.color,['zn','mg','fe','cu','al','na','marble','cuo','mno2','sulphur','sugar','carbon'].includes(r.id));b.position.set(-7.3+i*.52,y+.02,-D/2+.24);b.rotation.y=(Math.random()-.5)*.3;scene.add(b);registerPick(b,{type:'reagent',id:r.id,name:r.name+' ('+r.formula+')'});b.userData.home={pos:b.position.clone(),rot:b.rotation.clone()};bottleById[r.id]=bottleById[r.id]||b;});});
   // glass-fronted cabinet (right of shelves)
   const cab=new THREE.Group();cab.position.set(6.8,0,-D/2+.35);scene.add(cab);box(1.8,2.6,.6,M({map:TEX.wood}),0,1.3,0,cab);box(1.6,2.3,.5,M({color:0xf4f4f4}),0,1.4,.05,cab);[.9,1.5,2.1].forEach(y=>box(1.55,.03,.45,M({color:0xe0e0e0}),0,y,.05,cab));
   for(let i=0;i<12;i++){const f=i%3===0?mkFlask():i%3===1?mkRoundFlask():mkBeaker(.08,.2);f.position.set(-.55+(i%4)*.37,.92+Math.floor(i/4)*.6,.1);f.scale.setScalar(.7);cab.add(f);}
   box(1.6,2.3,.02,M({color:0xcfe8f0,transparent:true,opacity:.22,roughness:0}),0,1.4,.31,cab).castShadow=false;box(.02,2.3,.02,M({color:0x222222}),0,1.4,.32,cab);
   // fume hood (back-right corner)
-  const fh=new THREE.Group();fh.position.set(5.2,0,-D/2+.75);scene.add(fh);box(2.2,.9,1.3,M({map:TEX.wood}),0,.45,0,fh);box(2.3,.06,1.4,M({map:TEX.epoxy}),0,.93,0,fh);box(2.2,2.2,.08,M({color:0xe8ecef}),0,2,-.62,fh);[-1.08,1.08].forEach(x=>box(.08,2.2,1.3,M({color:0xe8ecef}),x,2,0,fh));box(2.2,.3,1.3,M({color:0xe8ecef}),0,3.0,0,fh);
+  const fh=new THREE.Group();fh.position.set(W/2-.75,0,1.2);fh.rotation.y=-Math.PI/2;scene.add(fh);box(2.2,.9,1.3,M({map:TEX.wood}),0,.45,0,fh);box(2.3,.06,1.4,M({map:TEX.epoxy}),0,.93,0,fh);box(2.2,2.2,.08,M({color:0xe8ecef}),0,2,-.62,fh);[-1.08,1.08].forEach(x=>box(.08,2.2,1.3,M({color:0xe8ecef}),x,2,0,fh));box(2.2,.3,1.3,M({color:0xe8ecef}),0,3.0,0,fh);
   box(2.0,1.1,.03,M({color:0xcfe8f0,transparent:true,opacity:.3,roughness:0}),0,2.4,.62,fh).castShadow=false;const fl=new THREE.PointLight(0xffffff,.5,4);fl.position.set(0,2.7,0);fh.add(fl);box(2,.05,.3,new THREE.MeshBasicMaterial({color:0xffffff}),0,2.82,0,fh).castShadow=false;
   const ff=mkFlask();ff.position.set(-.4,.96,0);fh.add(ff);const rf=mkRoundFlask();rf.position.set(.4,.96,0);fh.add(rf);
   // teacher's demo bench (front-left) + sink/eyewash + safety gear
   mkBench(-6.4,-5.4,false);const tf=mkFlask();tf.position.set(-6.9,.87,-5.5);scene.add(tf);
-  const wash=new THREE.Group();wash.position.set(-7.8,0,-D/2+.75);scene.add(wash);box(1.2,.9,.7,M({map:TEX.steel,metalness:.6,roughness:.4}),0,.45,0,wash);box(.9,.3,.5,M({color:0x6c7176}),0,.8,0,wash);tube([[0,.9,-.3],[0,1.25,-.3],[0,1.3,-.15],[0,1.22,.02]],.016,chromeMat,wash);
+  const wash=new THREE.Group();wash.position.set(1.6,0,-D/2+.75);scene.add(wash);box(1.2,.9,.7,M({map:TEX.steel,metalness:.6,roughness:.4}),0,.45,0,wash);box(.9,.3,.5,M({color:0x6c7176}),0,.8,0,wash);tube([[0,.9,-.3],[0,1.25,-.3],[0,1.3,-.15],[0,1.22,.02]],.016,chromeMat,wash);
   [-.12,.12].forEach(x=>{cyl(.05,.03,.06,M({color:0x2fa36b}),x,1.0,.1,wash,12);});cyl(.015,.015,.5,chromeMat,0,.7,.1,wash);
-  const ext=new THREE.Group();ext.position.set(W/2-.3,0,2.5);scene.add(ext);cyl(.09,.09,.5,M({color:0xc62828,roughness:.4,metalness:.2}),0,.55,0,ext);cyl(.04,.06,.08,M({color:0x222222}),0,.84,0,ext);box(.03,.02,.14,M({color:0x222222}),0,.86,.06,ext);tube([[0,.82,0],[-.06,.7,.05],[-.08,.45,.07]],.012,M({color:0x111111}),ext);box(.14,.06,.02,M({color:0xffffff}),0,.55,.09,ext);
+  const ext=new THREE.Group();ext.position.set(W/2-.3,0,3.4);scene.add(ext);cyl(.09,.09,.5,M({color:0xc62828,roughness:.4,metalness:.2}),0,.55,0,ext);cyl(.04,.06,.08,M({color:0x222222}),0,.84,0,ext);box(.03,.02,.14,M({color:0x222222}),0,.86,.06,ext);tube([[0,.82,0],[-.06,.7,.05],[-.08,.45,.07]],.012,M({color:0x111111}),ext);box(.14,.06,.02,M({color:0xffffff}),0,.55,.09,ext);
   const gasc=new THREE.Group();gasc.position.set(W/2-.4,0,-.6);scene.add(gasc);cyl(.17,.17,1.4,M({color:0x2f6f3f,roughness:.4,metalness:.3}),0,.7,0,gasc);mesh(new THREE.SphereGeometry(.17,16,12,0,Math.PI*2,0,Math.PI/2),M({color:0x2f6f3f}),0,1.4,0,gasc);cyl(.04,.04,.15,chromeMat,0,1.55,0,gasc);box(.05,.02,.5,M({color:0x999999,metalness:.8}),-.2,1.1,0,gasc);
   box(.35,.3,.12,M({color:0xffffff}),W/2-.08,1.9,-1,scene);mesh(new THREE.PlaneGeometry(.2,.06),new THREE.MeshBasicMaterial({color:0xc62828}),W/2-.15,1.9,-1).rotation.y=-Math.PI/2;mesh(new THREE.PlaneGeometry(.06,.2),new THREE.MeshBasicMaterial({color:0xc62828}),W/2-.15,1.9,-1).rotation.y=-Math.PI/2;
   // balance on the back counter
@@ -968,14 +1008,14 @@ function pour(){
   const d=camera.position.distanceTo(beak3.group.getWorldPosition(new THREE.Vector3()));if(d>3.2)return toast('Walk back to your bench to pour (W key).');
   if(!canAdd(id))return;
   busy=true;const bw=beak3.group.position;const over=new THREE.Vector3(bw.x-.2,bw.y+.62,bw.z);
-  scene.attach(b);const start=b.position.clone(),sq=b.quaternion.clone();const kind=r.cat==='metal'?'solid':r.cat==='ind'?'drops':'liquid';
-  const targetH=Math.min((beaker.length+1)*.062,.36),h0=beak3.liquid.scale.y<.01?0:beak3.liquid.scale.y;
+  scene.attach(b);const start=b.position.clone(),sq=b.quaternion.clone();const kind=r.cat==='metal'?'solid':r.cat==='ind'?'drops':r.cat==='gas'?'gas':'liquid';
+  const targetH=Math.min((liqCount()+(GASES.includes(id)?0:1))*.062,.36),h0=beak3.liquid.scale.y<.01?0:beak3.liquid.scale.y;
   tween(.5,p=>{b.position.lerpVectors(start,over,p);b.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,kind==='drops'?-.6:-2.0)),.12);},()=>{
     // stream / particles
     const fx=new THREE.Group();scene.add(fx);const col=new THREE.Color(r.color);
     if(kind==='liquid'){const st=cyl(.012,.02,1,M({color:col,transparent:true,opacity:.8,roughness:.1}),0,0,0,fx,10);st.castShadow=false;
       tween(1.3,p=>{const top=over.y-.08,bot=bw.y+.01+targetH*Math.min(1,p*1.2);st.scale.y=Math.max(.01,top-bot);st.position.set(bw.x-.05,(top+bot)/2,bw.z);const hh=h0+(targetH-h0)*p;beak3.liquid.scale.y=Math.max(hh,.001);beak3.liquid.position.y=hh/2+.005;},()=>finish());}
-    else{const parts=[];for(let i=0;i<(kind==='drops'?3:14);i++){const m=mesh(new THREE.SphereGeometry(kind==='drops'?.014:.009,6,6),M({color:kind==='solid'?col:col,roughness:.8}),0,0,0,fx,false);m.userData={dx:(Math.random()-.5)*.1,dz:(Math.random()-.5)*.1,delay:kind==='drops'?i*.3:Math.random()*.5};parts.push(m);}
+    else{const parts=[];for(let i=0;i<(kind==='drops'?3:14);i++){const m=mesh(new THREE.SphereGeometry(kind==='drops'?.014:kind==='gas'?.02:.009,6,6),kind==='gas'?M({color:col,transparent:true,opacity:.35,roughness:1}):M({color:col,roughness:.8}),0,0,0,fx,false);m.userData={dx:(Math.random()-.5)*.1,dz:(Math.random()-.5)*.1,delay:kind==='drops'?i*.3:Math.random()*.5};parts.push(m);}
       tween(1.4,p=>{parts.forEach(m=>{const q=Math.max(0,Math.min(1,(p*1.4-m.userData.delay)/.6));m.visible=q>0&&q<1;const y=over.y-.08-(over.y-.08-(bw.y+.02+h0))*q*q;m.position.set(bw.x-.05+m.userData.dx*q,y,bw.z+m.userData.dz*q);});const hh=h0+(targetH-h0)*p;beak3.liquid.scale.y=Math.max(hh,.001);beak3.liquid.position.y=hh/2+.005;},()=>finish());}
     function finish(){scene.remove(fx);const hp=new THREE.Vector3();
       tween(.45,p=>{hand.getWorldPosition(hp);b.position.lerpVectors(over,hp,p);b.quaternion.slerp(sq,.15);},()=>{hand.add(b);b.position.set(0,0,0);b.rotation.set(0,0,0);busy=false;addReagent(id);});}
@@ -991,7 +1031,7 @@ function quickPour(id){
 function setFlame(on){if(!flameMesh)return;flameMesh.visible=on;flameLight.intensity=on?1.4:0;}
 let beakState={gas:0,ppt:null,light:0,h:0,boil:false};
 function setBeaker(s){ if(!beak3.liquid) return;
-  const h=Math.min(beaker.length*.062,.36);beak3.liquid.scale.y=Math.max(h,.001);beak3.liquid.position.y=h/2+.005;beak3.liquid.material.color.set(s.color);
+  const h=Math.min(liqCount()*.062,.36);beak3.liquid.scale.y=Math.max(h,.001);beak3.liquid.position.y=h/2+.005;beak3.liquid.material.color.set(s.color);
   beak3.ppt.visible=!!s.ppt;if(s.ppt)beak3.ppt.material.color.set(s.ppt);
   beakState={gas:s.gas,ppt:s.ppt,light:s.light,h,boil:temp>=100};
   if(s.light){flashLight.intensity=s.light*3;setTimeout(()=>flashLight.intensity=0,s.light>=3?2500:900);}
