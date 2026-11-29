@@ -170,7 +170,7 @@
   <canvas id="c3d"></canvas>
   <div class="topbar">
     <h2>🧪 Spectra Lab</h2>
-    <div class="helpkeys">Drag = look · WASD = walk · hover &amp; click items to take · <button class="btn ghost" style="padding:3px 8px;font-size:11px" id="home">Back to my bench</button> <button class="btn ghost" style="padding:3px 8px;font-size:11px" id="hideui">👁 Hide panels</button> <select id="stereo" class="btn ghost" style="padding:3px 6px;font-size:11px"><option value="off">👓 3D glasses: off</option><option value="anaglyph">Red-cyan glasses (any screen)</option><option value="sbs">Black polarised glasses — 3D TV: side-by-side</option><option value="tb">Black polarised glasses — 3D TV: top-and-bottom</option><option value="rows">Black polarised glasses — 3D TV: line-interlaced</option><option value="vr">VR headset (phone, side-by-side)</option></select></div>
+    <div class="helpkeys">Drag = look · WASD = walk · hover &amp; click items to take · <button class="btn ghost" style="padding:3px 8px;font-size:11px" id="home">Back to my bench</button> <button class="btn ghost" style="padding:3px 8px;font-size:11px" id="hideui">👁 Hide panels</button> <select id="stereo" class="btn ghost" style="padding:3px 6px;font-size:11px"><option value="off">👓 3D view: off</option><optgroup label="Laptop / normal screen"><option value="anaglyph">Red-cyan glasses</option><option value="cross">Cross-eyed 3D (no glasses)</option><option value="wiggle">Wiggle 3D (no glasses)</option></optgroup><optgroup label="3D TV / 3D monitor (black polarised glasses)"><option value="sbs">Side-by-side</option><option value="tb">Top-and-bottom</option><option value="rows">Line-interlaced (passive TV)</option></optgroup><optgroup label="Phone"><option value="vr">VR headset (Cardboard)</option></optgroup></select></div>
     <div class="badge"><div class="avatar" id="b-avatar">A</div><div><strong id="b-name">Student</strong><small id="b-meta"></small></div><button class="btn ghost" style="padding:5px 9px;font-size:11px" id="leave">Leave</button></div>
   </div>
 
@@ -708,7 +708,7 @@ function onRoom(snap){
 }
 
 /* ======================= 3D LAB (realistic) ======================= */
-let stereoMode='off',anaglyph=null,stereoFx=null,tbFx=null,rowFx=null,gyro=null;
+let stereoMode='off',anaglyph=null,stereoFx=null,tbFx=null,rowFx=null,crossFx=null,wiggleFx=null,gyro=null;
 let pickables=[],hover=null,raycaster,pointer=new THREE.Vector2(),benchTools={},hand,held=null,anims=[],bottleById={},busy=false;
 let scene,camera,renderer,player={x:0,z:3.4,yaw:0,pitch:-.18,stir:0},keys={},beak3={},mates3=[],teacher3,flameMesh,flameLight,flashLight,bubbles3=[],steam3=[],clockHands,glassMat,chromeMat,brassMat;
 const BENCH_POS=[[-4.6,-1.6],[4.6,-1.6],[-4.6,2],[4.6,2],[0,-1.6]]; // classmates; player bench at (0,2)
@@ -934,7 +934,7 @@ function init3D(){
   $('#putback').onclick=()=>putBack();
   $('#home').onclick=()=>{player.x=0;player.z=3.4;player.yaw=0;player.pitch=-.18;};
   addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(anaglyph)anaglyph.setSize(innerWidth,innerHeight);if(stereoFx)stereoFx.setSize(innerWidth,innerHeight);if(rowFx)rowFx.setSize(innerWidth,innerHeight);});
-  try{if(THREE.AnaglyphEffect){anaglyph=new THREE.AnaglyphEffect(renderer);anaglyph.setSize(innerWidth,innerHeight);}if(THREE.StereoEffect){stereoFx=new THREE.StereoEffect(renderer);stereoFx.setSize(innerWidth,innerHeight);}tbFx=makeTopBottomEffect(renderer);rowFx=makeInterlaceEffect(renderer);rowFx.setSize(innerWidth,innerHeight);}catch(e){console.warn('stereo effects unavailable',e);}
+  try{if(THREE.AnaglyphEffect){anaglyph=new THREE.AnaglyphEffect(renderer);anaglyph.setSize(innerWidth,innerHeight);}if(THREE.StereoEffect){stereoFx=new THREE.StereoEffect(renderer);stereoFx.setSize(innerWidth,innerHeight);}tbFx=makeTopBottomEffect(renderer);rowFx=makeInterlaceEffect(renderer);crossFx=makeCrossEffect(renderer);wiggleFx=makeWiggleEffect(renderer);rowFx.setSize(innerWidth,innerHeight);}catch(e){console.warn('stereo effects unavailable',e);}
   $('#stereo').onchange=e=>setStereo(e.target.value);$('#vrexit').onclick=()=>{$('#stereo').value='off';setStereo('off');};
   requestAnimationFrame(loop);
 }
@@ -963,6 +963,16 @@ function makeTopBottomEffect(renderer){const st=new THREE.StereoCamera();st.aspe
     renderer.setScissor(0,sz.y/2,sz.x,sz.y/2);renderer.setViewport(0,sz.y/2,sz.x,sz.y/2);renderer.render(scene,st.cameraL);
     renderer.setScissor(0,0,sz.x,sz.y/2);renderer.setViewport(0,0,sz.x,sz.y/2);renderer.render(scene,st.cameraR);
     renderer.setScissorTest(false);renderer.setViewport(0,0,sz.x,sz.y);}};}
+
+function makeCrossEffect(renderer){const st=new THREE.StereoCamera();st.aspect=.5;const sz=new THREE.Vector2();
+  return {render(scene,camera){scene.updateMatrixWorld();if(camera.parent===null)camera.updateMatrixWorld();st.update(camera);renderer.getSize(sz);
+    const w=Math.floor(sz.x*.46),h=Math.floor(w*sz.y/sz.x*1.0),gap=Math.floor(sz.x*.02),y=Math.floor((sz.y-h)/2),x0=Math.floor(sz.x/2-gap/2-w),x1=Math.floor(sz.x/2+gap/2);
+    renderer.setScissorTest(true);renderer.setScissor(0,0,sz.x,sz.y);renderer.setViewport(0,0,sz.x,sz.y);renderer.setClearColor(0x0f1a1a);renderer.clear();renderer.setClearColor(scene.background||0x000000);
+    renderer.setScissor(x0,y,w,h);renderer.setViewport(x0,y,w,h);renderer.render(scene,st.cameraR);
+    renderer.setScissor(x1,y,w,h);renderer.setViewport(x1,y,w,h);renderer.render(scene,st.cameraL);
+    renderer.setScissorTest(false);renderer.setViewport(0,0,sz.x,sz.y);}};}
+function makeWiggleEffect(renderer){const st=new THREE.StereoCamera();st.aspect=1;
+  return {render(scene,camera){scene.updateMatrixWorld();if(camera.parent===null)camera.updateMatrixWorld();st.update(camera);const left=Math.floor(performance.now()/90)%2===0;renderer.render(scene,left?st.cameraL:st.cameraR);}};}
 function makeInterlaceEffect(renderer){
   const oc=new THREE.OrthographicCamera(-1,1,1,-1,0,1),sc=new THREE.Scene(),st=new THREE.StereoCamera();
   const prm={minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,format:THREE.RGBAFormat};
@@ -979,12 +989,12 @@ function makeInterlaceEffect(renderer){
 function setStereo(mode){
   if(mode==='anaglyph'&&!anaglyph){toast('Red-cyan mode could not load (the 3D effect script is blocked here).');$('#stereo').value='off';mode='off';}
   if((mode==='sbs'||mode==='vr')&&!stereoFx){toast('This 3D mode could not load (the 3D effect script is blocked here).');$('#stereo').value='off';mode='off';}
-  stereoMode=mode;const full=mode!=='off'&&mode!=='anaglyph';$('#lab').classList.toggle('sbs',full);
+  stereoMode=mode;const full=mode!=='off'&&mode!=='anaglyph'&&mode!=='wiggle'&&mode!=='cross';$('#lab').classList.toggle('sbs',full);
   if(full){try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});}catch(_){}}
   else if(document.fullscreenElement){try{document.exitFullscreen();}catch(_){}}
   if(mode==='vr'){toast('Put the phone in your headset. Turn your head or drag to look; tap ✕ to exit.');try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{});}catch(_){}startGyro();}
-  else{stopGyro();if(mode==='anaglyph')toast('Put on your red-cyan glasses (red lens on the left eye).');else if(mode==='sbs')toast('On the TV remote, set 3D mode to "Side by Side", then put on the glasses.');else if(mode==='tb')toast('On the TV remote, set 3D mode to "Top and Bottom", then put on the glasses.');else if(mode==='rows')toast('For passive 3D TVs/monitors: play at the screen\'s native resolution with the browser at 100% zoom, then put on the glasses.');}
-  const names={off:'off',anaglyph:'red-cyan',sbs:'3D TV side-by-side',tb:'3D TV top-and-bottom',rows:'3D TV line-interlaced',vr:'VR headset'};note('3D glasses view: '+names[mode]+'.');
+  else{stopGyro();if(mode==='anaglyph')toast('Put on your red-cyan glasses (red lens on the left eye).');else if(mode==='sbs')toast('On the TV remote, set 3D mode to "Side by Side", then put on the glasses.');else if(mode==='tb')toast('On the TV remote, set 3D mode to "Top and Bottom", then put on the glasses.');else if(mode==='cross')toast('Cross your eyes slowly until the two pictures merge into a third one in the middle — that one is in 3D. Use Hide panels for more room.');else if(mode==='wiggle')toast('Wiggle 3D: no glasses needed — the view alternates between your two eyes.');else if(mode==='rows')toast('For passive 3D TVs/monitors: play at the screen\'s native resolution with the browser at 100% zoom, then put on the glasses.');}
+  const names={off:'off',anaglyph:'red-cyan',cross:'cross-eyed',wiggle:'wiggle',sbs:'3D TV side-by-side',tb:'3D TV top-and-bottom',rows:'3D TV line-interlaced',vr:'VR headset'};note('3D glasses view: '+names[mode]+'.');
 }
 function startGyro(){
   stopGyro();const onOri=e=>{if(e.alpha===null||e.alpha===undefined)return;const a=THREE.MathUtils.degToRad(e.alpha||0),b=THREE.MathUtils.degToRad(e.beta||0),g=THREE.MathUtils.degToRad(e.gamma||0);
@@ -1112,7 +1122,7 @@ function loop(){
   if(held&&!busy){hand.position.y=-.32+Math.sin(t*2)*.01;}
   updateHover();
   if(clockHands){const d=new Date();clockHands[0].rotation.z=-((d.getHours()%12)*30+d.getMinutes()/2)*Math.PI/180;clockHands[1].rotation.z=-d.getMinutes()*6*Math.PI/180;}
-  if(stereoMode==='anaglyph'&&anaglyph)anaglyph.render(scene,camera);else if((stereoMode==='sbs'||stereoMode==='vr')&&stereoFx)stereoFx.render(scene,camera);else if(stereoMode==='tb'&&tbFx)tbFx.render(scene,camera);else if(stereoMode==='rows'&&rowFx)rowFx.render(scene,camera);else renderer.render(scene,camera);
+  if(stereoMode==='anaglyph'&&anaglyph)anaglyph.render(scene,camera);else if((stereoMode==='sbs'||stereoMode==='vr')&&stereoFx)stereoFx.render(scene,camera);else if(stereoMode==='tb'&&tbFx)tbFx.render(scene,camera);else if(stereoMode==='rows'&&rowFx)rowFx.render(scene,camera);else if(stereoMode==='cross'&&crossFx)crossFx.render(scene,camera);else if(stereoMode==='wiggle'&&wiggleFx)wiggleFx.render(scene,camera);else renderer.render(scene,camera);
 }
 render();
 </script>
