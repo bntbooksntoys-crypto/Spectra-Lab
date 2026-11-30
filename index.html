@@ -161,7 +161,7 @@
       </div>
       <div class="err" id="f-err"></div>
       <button class="btn primary" type="submit">Sign register &amp; enter lab →</button>
-      <div class="hint">Inside: drag to look around · W A S D / arrow keys to walk · click bottles in the shelf list to add them to your beaker. Your classmates and teacher are simulated characters who react and chat with you.</div>
+      <div class="hint">Inside: drag to look around · W A S D / arrow keys to walk · click bottles in the shelf list to add them to your beaker. Your classmates and teacher work around you, talk to you and answer your questions.</div>
     </form>
   </div>
 </section>
@@ -188,7 +188,7 @@
     <div class="tabpane on" id="t-exps"><div class="score">Completed: <b id="done">0</b> / <span id="total">0</span></div><div id="explist"></div></div>
     <div class="tabpane" id="t-chat">
       <div class="simnote" id="livestatus">Connecting to the shared class chat…</div>
-      <div class="simnote" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" id="simtoggle" checked> Simulated classmates &amp; teacher</label><span id="online"></span></div><div class="chatlog" id="chatlog"></div><form class="chatin" id="chatform"><input id="chatinput" placeholder="Say something to the class…" maxlength="160"><button class="btn primary" type="submit">Send</button></form></div>
+      <div class="simnote" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" id="simtoggle" checked> Class chatter</label><button class="btn ghost" id="voices" style="padding:3px 8px;font-size:11px">🔇 Voices off</button><span id="online"></span></div><div class="chatlog" id="chatlog"></div><form class="chatin" id="chatform"><input id="chatinput" placeholder="Say something to the class…" maxlength="160"><button class="btn primary" type="submit">Send</button></form></div>
     <div class="tabpane" id="t-note"><div class="notebook" id="notebook"></div></div>
     <div class="panel-foot"><button class="btn ghost" id="copynote" style="flex:1">📋 Notebook</button><button class="btn ghost" id="copychat" style="flex:1">💬 Chat</button><button class="btn ghost" id="copylink" style="flex:1">🔗 Lab link</button><button class="btn ghost" id="clearnote">Clear</button></div>
   </div>
@@ -571,7 +571,7 @@ function render(){
   $('#contents').innerHTML=beaker.length?beaker.map(i=>`<span class="chip">${RI[i].formula}</span>`).join(' '):'<span class="chip">Empty beaker</span>';
   const O=$('#obs');
   if(s.msg.length){O.innerHTML='<b>Observation:</b> '+s.msg.join(' ')+(s.eq.length?'<br>'+s.eq.map(e=>`<span class="eq">${e}</span>`).join(' '):'');O.classList.add('show');
-    const m=s.msg.join(' '); if(m!==lastMsg){note('Observed: '+m+(s.eq.length?' ['+s.eq.join('; ')+']':''));lastMsg=m;}}
+    const m=s.msg.join(' '); if(m!==lastMsg){note('Observed: '+m+(s.eq.length?' ['+s.eq.join('; ')+']':''));lastMsg=m;if(sim&&Math.random()<.65){const fs=s.msg[0].split(/(?<=[.!?])\s/)[0];clearTimeout(render.pt);render.pt=setTimeout(()=>say('riya',rnd(['Look — ','Whoa. ','See that? ','Write this down: ','Ooh, '])+fs.charAt(0).toLowerCase()+fs.slice(1)),1400);}}}
   else{O.classList.remove('show');lastMsg='';}
   if(window.setBeaker) setBeaker(s);
 }
@@ -585,7 +585,19 @@ const LAB_LINK='https://claude.ai/artifact/6WzbeB2S6rHf7tNik1bqmV';
 function copyText(txt,ok){(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast(ok)).catch(()=>toast('Copy not allowed here — select the text manually.'));}
 $('#copylink').onclick=()=>copyText(LAB_LINK,'Lab link copied — paste it into Google Chat.');
 $('#copychat').onclick=()=>copyText('Spectra Lab chat — '+student.name+' ('+student.cls+')\n'+[...$('#chatlog').children].map(c=>c.innerText.replace(/\n/g,': ')).join('\n'),'Chat transcript copied — paste it into Google Chat.');
-let sim=true;$('#simtoggle').onchange=e=>{sim=e.target.checked;sys(sim?'Simulated classmates are back.':'Simulated classmates muted — only real people in the shared chat now.');};
+let voiceOn=false,voiceList=[];
+function loadVoices(){try{voiceList=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));}catch(_){}}
+try{loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}catch(_){}
+function speak(who,text,vol){
+  if(!voiceOn||!window.speechSynthesis)return;try{
+  if(vol<1&&speechSynthesis.speaking)return;
+  const p=who==='teacher'?TEACHER:MATES.find(m=>m.id===who)||{};const h=[...String(who)].reduce((a,c)=>a+c.charCodeAt(0),0);
+  const u=new SpeechSynthesisUtterance(String(text).replace(/[^\p{L}\p{N}\s.,!?'’\-:;()%°₂₃₄→]/gu,''));
+  u.pitch=who==='teacher'?.85:(p.girl?1.25:.9)+(h%4)*.06;u.rate=who==='teacher'?.95:1.05;u.volume=vol||1;
+  if(voiceList.length)u.voice=voiceList[(h+(p.girl?1:0))%voiceList.length];speechSynthesis.speak(u);}catch(_){}
+}
+$('#voices').onclick=()=>{voiceOn=!voiceOn;$('#voices').textContent=voiceOn?'🔊 Voices on':'🔇 Voices off';if(voiceOn){loadVoices();speak('riya','Hi '+first()+', voices are on!',1);}else{try{speechSynthesis.cancel();}catch(_){}}};
+let sim=true;$('#simtoggle').onchange=e=>{sim=e.target.checked;sys(sim?'Class chatter on.':'Class chatter muted — only real people in the shared chat now.');};
 function toast(t){const T=$('#toast');T.textContent=t;T.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>T.classList.remove('show'),2800);}
 
 /* ======================= CLASSMATES & CHAT ======================= */
@@ -599,7 +611,7 @@ function say(who,text){
   const d=document.createElement('div'); d.className='msg'+(who==='teacher'?' teacher':''); d.innerHTML=`<b>${p.name}</b>${text}`;
   $('#chatlog').appendChild(d); $('#chatlog').scrollTop=1e6;
   if(!$('#t-chat').classList.contains('on')){unread++;$('#unread').textContent=unread;$('#unread').style.display='inline';}
-  if(window.bubble) bubble(who,text);
+  if(window.bubble) bubble(who,text);speak(who,text,1);
 }
 function sayMe(text){const d=document.createElement('div');d.className='msg me';d.innerHTML=`<b>${first()} (you)</b>${text}`;$('#chatlog').appendChild(d);$('#chatlog').scrollTop=1e6;if(window.bubble)bubble('me',text);}
 function sys(t){const d=document.createElement('div');d.className='msg sys';d.textContent=t;$('#chatlog').appendChild(d);}
@@ -623,7 +635,7 @@ function startClass(){
   setTimeout(()=>say('teacher','Good morning class. '+first()+', welcome — take the front bench. Safety gear on before anything else.'),1200);
   setTimeout(()=>say('riya','Hi '+first()+'! 👋'),3200);
   setTimeout(()=>say('arjun','Hey. We\'re on experiments from the list, pick any.'),5200);
-  (function loop(){ambientTimer=setTimeout(()=>{if(sim){const a=rnd(AMBIENT);say(a[0],a[1]);}loop();},12000+Math.random()*14000);})();
+  (function loop(){ambientTimer=setTimeout(()=>{if(sim){const a=rnd(AMBIENT);say(a[0],a[1]);}loop();},9000+Math.random()*9000);})();
   initLive();
 }
 $('#chatform').addEventListener('submit',e=>{
@@ -665,19 +677,19 @@ const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function setLiveStatus(t){$('#livestatus').textContent=t;}
 async function initLive(){
   try{
-    if(!window.claude||!claude.use){setLiveStatus('Shared class chat is not available in this view — the simulated class is here.');return;}
+    if(!window.claude||!claude.use){setLiveStatus('Shared class chat is not available in this view — your classmates are here.');return;}
     const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
-    if(!db||!user){setLiveStatus('Shared class chat needs you to be signed in. The simulated class is still here.');return;}
+    if(!db||!user){setLiveStatus('Shared class chat needs you to be signed in. Your classmates are still here.');return;}
     live.db=db;live.user=user;live.uid=await user.id();
     if(!live.uid){setLiveStatus('Shared class chat unavailable for this visit.');return;}
     live.writable=await user.can('data.write');
     live.ref=db.doc('room/'+live.uid);
     const timer=setTimeout(()=>setLiveStatus('Shared chat not reachable yet — messages may be out of date.'),10000);
     live.unsub=db.collection('room').onSnapshot(snap=>{if(!snap.metadata.fromCache){clearTimeout(timer);setLiveStatus(live.writable===false?'Shared class chat: read-only for you (ask the lab owner to add you as a contributor to post).':'Shared class chat is live — real classmates who open this link appear here.');}
-      onRoom(snap);},err=>{clearTimeout(timer);setLiveStatus('Shared class chat unavailable right now. The simulated class is still here.');});
+      onRoom(snap);},err=>{clearTimeout(timer);setLiveStatus('Shared class chat unavailable right now. Your classmates are still here.');});
     await writeMe(true);
     addEventListener('pagehide',()=>{if(live.ref&&live.writable!==false){try{live.ref.set(meDoc(false));}catch(_){}}});
-  }catch(e){setLiveStatus('Shared class chat unavailable. The simulated class is still here.');}
+  }catch(e){setLiveStatus('Shared class chat unavailable. Your classmates are still here.');}
 }
 function meDoc(online){return {name:student.name,cls:student.cls+(student.section?'-'+student.section:''),msgs:live.myMsgs.slice(-40),seen:Date.now(),online:!!online};}
 let writing=false,writeAgain=false;
@@ -801,7 +813,8 @@ function mkPerson(p,isTeacher){
   box(.12,.09,.01,M({color:p.shirt}),0,1.2,.13,g);// shirt at neck
   if(!isTeacher)box(.1,.04,.012,M({color:0xffffff}),.13,1.26,.13,g);// name tag
   // arms
-  g.userData.arms=[];[-.25,.25].forEach((x,i)=>{const a=new THREE.Group();a.position.set(x,1.35,0);g.add(a);cyl(.05,.045,.58,coat,0,-.28,0,a,12);mesh(new THREE.SphereGeometry(.045,10,10),skin,0,-.58,0,a);g.userData.arms.push(a);});
+  g.userData.arms=[];[-.25,.25].forEach((x,i)=>{const a=new THREE.Group();a.position.set(x,1.35,0);g.add(a);cyl(.05,.045,.58,coat,0,-.28,0,a,12);mesh(new THREE.SphereGeometry(.045,10,10),skin,0,-.58,0,a);g.userData.arms.push(a);
+    if(i===1){const rod=cyl(.007,.007,.36,glassMat,0,-.62,.1,a,6);rod.rotation.x=1.1;rod.visible=false;g.userData.rod=rod;const bt=cyl(.045,.045,.16,M({color:0x4fa3ff,transparent:true,opacity:.85}),0,-.6,.08,a,10);bt.visible=false;g.userData.bottle=bt;const pen=cyl(.006,.006,.12,M({color:0x1b3a8a}),0,-.62,.06,a,6);pen.rotation.x=.9;pen.visible=false;g.userData.pen=pen;}});
   // head
   mesh(new THREE.CylinderGeometry(.05,.06,.08,10),skin,0,1.44,0,g);
   const head=mesh(new THREE.SphereGeometry(.15,20,16),skin,0,1.6,0,g);g.userData.head=head;
@@ -811,7 +824,7 @@ function mkPerson(p,isTeacher){
   mesh(new THREE.BoxGeometry(.06,.02,.02),M({color:0xc98a7a}),0,1.55,.145,g);// mouth
   const gog=M({color:0x9fd3c7,transparent:true,opacity:.6,roughness:.1});[-.055,.055].forEach(x=>{const t=mesh(new THREE.TorusGeometry(.04,.012,8,16),M({color:0x333333}),x,1.63,.14,g);const lens=mesh(new THREE.CircleGeometry(.038,16),gog,x,1.63,.145,g);});
   const strap=mesh(new THREE.TorusGeometry(.15,.01,6,24),M({color:0x333333}),0,1.63,0,g);strap.rotation.x=Math.PI/2;
-  g.add(label(p.name,isTeacher?'#7a1f3d':'#0e7c6b'));const bub=label('','#333',true);bub.position.y=2.3;bub.visible=false;g.add(bub);g.userData.bubble=bub;g.userData.id=p.id;return g;
+  g.add(label(p.name,isTeacher?'#7a1f3d':'#0e7c6b'));const bub=label('','#333',true);bub.position.y=2.3;bub.visible=false;g.add(bub);g.userData.bubble=bub;g.userData.id=p.id;g.userData.name=p.name;return g;
 }
 function label(text,color,isBubble){
   const c=document.createElement('canvas');c.width=512;c.height=isBubble?128:64;const g=c.getContext('2d');
@@ -913,12 +926,15 @@ function init3D(){
   const nb=mesh(new THREE.BoxGeometry(.32,.015,.42),M({map:TEX.notebook,roughness:.9}),.55,.88,PB.z+.35);nb.rotation.y=-.2;const pen=cyl(.006,.006,.15,M({color:0x1b3a8a}),.62,.9,PB.z+.3,scene,8);pen.rotation.z=Math.PI/2;pen.rotation.y=.4;
   const wsh=new THREE.Group();wsh.position.set(-.7,.87,PB.z-.5);scene.add(wsh);cyl(.05,.05,.2,M({color:0xffffff,transparent:true,opacity:.7}),0,.1,0,wsh);cyl(.02,.02,.05,M({color:0xc62828}),0,.22,0,wsh);tube([[0,.24,0],[0,.32,0],[.05,.3,0],[.09,.22,0]],.006,M({color:0xc62828}),wsh);
   // classmates
-  const benchLq={};
-  BENCH_POS.forEach(([x,z],i)=>{if(i===0)return;const bk=mkBeaker();bk.position.set(x-.3,.87,z);scene.add(bk);benchLq[i]=cyl(.158,.155,.18,M({color:new THREE.Color(rnd(['#2f8fd8','#f05fa8','#f9d71c','#4fb14a','#e23b3b','#6a1b9a'])),transparent:true,opacity:.85}),0,.09,0,bk,24);
+  const benchLq={};window.benchFlame={};
+  BENCH_POS.forEach(([x,z],i)=>{if(i===0)return;mkTripod(x-.3,.87,z);const bg=new THREE.Group();bg.position.set(x-.3,.87,z);scene.add(bg);cyl(.09,.11,.03,M({color:0x2a2a2a,metalness:.6,roughness:.4}),0,.015,0,bg);cyl(.025,.025,.2,brassMat,0,.13,0,bg);
+    const fl=new THREE.Group();fl.add(mesh(new THREE.ConeGeometry(.04,.22,10),new THREE.MeshBasicMaterial({color:0xffa726,transparent:true,opacity:.75}),0,.34,0,fl,false));fl.add(mesh(new THREE.ConeGeometry(.02,.12,10),new THREE.MeshBasicMaterial({color:0x5fb3ff}),0,.3,0,fl,false));fl.visible=false;bg.add(fl);benchFlame[i]=fl;
+    const bk=mkBeaker();bk.position.set(x-.3,.87+.235,z);scene.add(bk);benchLq[i]=cyl(.158,.155,.18,M({color:new THREE.Color(rnd(['#2f8fd8','#f05fa8','#f9d71c','#4fb14a','#e23b3b','#6a1b9a'])),transparent:true,opacity:.85}),0,.09,0,bk,24);
     const f=mkFlask();f.position.set(x+.5,.87,z-.3);scene.add(f);mkTestTubeRack(x-1.0+Math.random()*.3,.87,z+.2,['#2f8fd8','#f05fa8','#4fb14a','#bfe6ff']);});
   MATES.forEach(m=>{const [x,z]=BENCH_POS[m.bench];const a=mkPerson(m,false);const px=m.bench===0?x+1.1:x+m.side*.62;a.position.set(px,0,z+1.1);a.userData.home=new THREE.Vector3(px,0,z+1.1);a.userData.target=a.userData.home.clone();a.userData.phase=Math.random()*6;a.userData.next=5+Math.random()*20;
-    a.userData.lq=benchLq[m.bench]||{material:{color:{set(){}}}};scene.add(a);mates3.push(a);});
-  teacher3=mkPerson(TEACHER,true);teacher3.position.set(3.6,0,-4.9);teacher3.userData.home=teacher3.position.clone();teacher3.userData.target=teacher3.position.clone();teacher3.userData.phase=0;teacher3.userData.next=8;scene.add(teacher3);
+    a.userData.lq=benchLq[m.bench]||{material:{color:{set(){}}}};a.userData.bench=m.bench;a.userData.act={type:'idle',t:0,dur:2+Math.random()*4};scene.add(a);mates3.push(a);});
+  mates3.forEach(a=>{a.userData.partner=mates3.find(b=>b!==a&&b.userData.bench===a.userData.bench)||null;});
+  teacher3=mkPerson(TEACHER,true);teacher3.position.set(3.6,0,-4.9);teacher3.userData.home=teacher3.position.clone();teacher3.userData.target=teacher3.position.clone();teacher3.userData.phase=0;teacher3.userData.next=8;teacher3.userData.act={type:'board',t:0,dur:8};scene.add(teacher3);
   // controls
   let drag=false,lx=0,ly=0;
   let sx=0,sy=0,moved=0;const down=(x,y)=>{drag=true;lx=x;ly=y;sx=x;sy=y;moved=0;cv.classList.add('drag');},move=(x,y)=>{pointer.set((x/innerWidth)*2-1,-(y/innerHeight)*2+1);pointer.px=x;pointer.py=y;if(!drag)return;moved+=Math.abs(x-lx)+Math.abs(y-ly);player.yaw-=(x-lx)*.004;player.pitch=Math.max(-1.2,Math.min(.6,player.pitch-(y-ly)*.004));lx=x;ly=y;},up=()=>{if(drag&&moved<8)clickPick();drag=false;cv.classList.remove('drag');};
@@ -942,7 +958,7 @@ function syncLiveAvatars(){
   Object.entries(live.people).forEach(([id,p])=>{
     if(p.online&&!liveAv[id]){const i=Object.keys(liveAv).length%LIVE_SPOTS.length;const sp=LIVE_SPOTS[i];
       const a=mkPerson({id:'live-'+id,name:p.name,hair:rnd([0x2b1a0a,0x111111,0x4a2a10,0x3a2414]),skin:rnd([0xd9a37a,0xa8744f,0xc78f66,0x8f5a3a,0xe3b38f]),shirt:rnd([0xe05a7a,0x3b6fd8,0x7a4fd6,0x2fa36b,0xf0a030])},false);
-      a.position.set(sp[0],0,sp[1]);a.userData.home=a.position.clone();a.userData.target=a.position.clone();a.userData.phase=Math.random()*6;a.userData.next=6+Math.random()*10;a.userData.live=true;a.userData.lq={material:{color:{set(){}}}};scene.add(a);liveAv[id]=a;}
+      a.position.set(sp[0],0,sp[1]);a.userData.home=a.position.clone();a.userData.target=a.position.clone();a.userData.phase=Math.random()*6;a.userData.next=6+Math.random()*10;a.userData.live=true;a.userData.lq={material:{color:{set(){}}}};a.userData.act={type:'idle',t:0,dur:5};a.userData.name=p.name;scene.add(a);liveAv[id]=a;}
     if(!p.online&&liveAv[id]){scene.remove(liveAv[id]);delete liveAv[id];}
   });
 }
@@ -1001,6 +1017,55 @@ function startGyro(){
   try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){DeviceOrientationEvent.requestPermission().then(r=>{if(r==='granted')go();}).catch(()=>{});}else go();}catch(_){}
 }
 function stopGyro(){if(gyro&&gyro.fn)removeEventListener('deviceorientation',gyro.fn,true);gyro=null;}
+
+/* ---------- classmates & teacher behaviour ---------- */
+const PAIR_TALK=[["Did yours change colour yet?","Mine went pink the moment I added the indicator."],["How much acid did you add?","Only two drops — ma'am said go slowly."],["Is this a precipitate?","Yes, that cloudy solid settling at the bottom."],["Should we heat it now?","Light the burner first, then put the beaker on the gauze."],["Write down the temperature.","Twenty-six… now twenty-nine, it's getting warm."],["Pass me the tongs.","Here. Careful, the beaker is hot."],["Why is it fizzing?","That's hydrogen — metal plus acid."],["What's the pH?","The paper went red, so about two."],["Did you rinse the beaker?","Twice, with distilled water."],["This is the copper sulphate one, right?","Yes — add the zinc and wait."],["Look, it's turning brown.","That's copper coming out of the solution!"],["Ma'am said waft, don't sniff.","Right. It smells like vinegar anyway."],["Can I copy your observation?","Write your own, she checks!"],["Which experiment is next?","The lime water one, I think."],["Put your goggles back on.","Oops — thanks."],["Hold the test tube with the holder.","Got it. Pointing it away from us."],["Is it supposed to go cloudy?","Yes, that's the silver chloride."],["Stir it a bit more.","Okay… it's dissolving now."]];
+const TEACHER_TO_PAIR=["{a}, {b} — note the colour change before you go on.","Good work, {a}. {b}, write it in your notebook.","Goggles on properly, {a}.","{a}, acid into water, never the other way round.","Lovely precipitate, {b}. What is it called?","Keep the flame small, {a}.","{a} and {b}, swap — let {b} pour this time.","Don't lean over the beaker, {b}.","{a}, what gas do you think that is?","Nice and tidy, {b}. Rinse the rod between reagents."];
+function talkBubble(a,text,vol){const s=a.userData.bubble,c=s.userData.canvas,g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.fillStyle='#fff';roundRect(g,8,8,496,96,24);g.fill();g.fillStyle='#222';g.font='26px Inter,sans-serif';g.textAlign='center';wrap(g,text,256,48,470,30);s.material.map.needsUpdate=true;s.visible=true;clearTimeout(s.userData.t);s.userData.t=setTimeout(()=>s.visible=false,4200);a.userData.talk=1.4;
+  const d=camera?camera.position.distanceTo(a.position):99;if(d<5)speak(a.userData.id,text,vol!==undefined?vol:Math.max(.25,1-d/6));}
+function faceTo(a,p){const dx=p.x-a.position.x,dz=p.z-a.position.z;a.rotation.y=Math.atan2(dx,dz);}
+function setAct(a,type,dur){a.userData.act={type,t:0,dur:dur||(2+Math.random()*4)};const u=a.userData;if(u.rod)u.rod.visible=type==='stir';if(u.bottle)u.bottle.visible=(type==='pour'||type==='carry');if(u.pen)u.pen.visible=type==='write';}
+function chooseAct(a){const u=a.userData;if(!sim)return setAct(a,'idle',4);const r=Math.random();
+  if(a===teacher3){if(r<.45)return setAct(a,'board',6+Math.random()*8);if(r<.85){const b=1+Math.floor(Math.random()*8);const [x,z]=BENCH_POS[b];u.target=new THREE.Vector3(x+(Math.random()<.5?-1.5:1.5),0,z+1.3);u.visit=b;return setAct(a,'walk',20);}return setAct(a,'idle',4);}
+  if(u.live)return setAct(a,'idle',5);
+  if(r<.16)return setAct(a,'stir',3+Math.random()*3);if(r<.30)return setAct(a,'pour',3);if(r<.42)return setAct(a,'write',4+Math.random()*4);if(r<.54)return setAct(a,'observe',3+Math.random()*3);
+  if(r<.70&&(u.partner||u.bench===0)){if(!u.partner||(u.partner.userData.act.type!=='talk'&&u.partner.userData.act.type!=='reply')){u.line=rnd(PAIR_TALK);return setAct(a,'talk',5);}}
+  if(r<.80){const i=u.bench;if(i&&benchFlame[i]&&!benchFlame[i].visible)return setAct(a,'heat',6+Math.random()*4);}
+  if(r<.90){u.target=new THREE.Vector3(-7+Math.random()*7,0,-6.3);u.after='carry';return setAct(a,'walk',30);}
+  return setAct(a,'idle',2+Math.random()*3);}
+function animPeople(dt,t){
+  const people=[...mates3,teacher3,...Object.values(liveAv)];
+  people.forEach(a=>{const u=a.userData;if(!u.act)u.act={type:'idle',t:0,dur:3};u.phase+=dt;const A=u.act;A.t+=dt;
+    if(u.legs){u.legs[0].rotation.x=u.legs[1].rotation.x=0;}a.rotation.x=0;
+    const L=u.arms[0],R=u.arms[1];
+    if(A.type==='walk'||A.type==='carry'){const d=new THREE.Vector3().subVectors(u.target,a.position);d.y=0;const dist=d.length();
+      if(dist>.06){d.normalize();a.position.addScaledVector(d,Math.min(1.1*dt,dist));a.rotation.y=Math.atan2(d.x,d.z);const sw=Math.sin(u.phase*7);u.legs[0].rotation.x=sw*.5;u.legs[1].rotation.x=-sw*.5;L.rotation.x=-sw*.4;R.rotation.x=A.type==='carry'?-.9:sw*.4;}
+      else{
+        if(a===teacher3){if(u.visit){const pair=mates3.filter(m=>m.userData.bench===u.visit);faceTo(a,{x:BENCH_POS[u.visit][0],z:BENCH_POS[u.visit][1]});if(!u.said){u.said=true;const txt=rnd(TEACHER_TO_PAIR).replace('{a}',pair[0]?pair[0].userData.name:'you').replace('{b}',pair[1]?pair[1].userData.name:'you');talkBubble(a,txt);pair.forEach(m=>{if(m.userData.act.type!=='walk'&&m.userData.act.type!=='carry'){faceTo(m,a.position);m.userData.act.t=0;}});}
+            if(A.t>8){u.said=false;u.visit=null;u.target=u.home.clone();setAct(a,'walk',20);}}
+          else setAct(a,'board',6);}
+        else if(A.type==='walk'&&u.after==='carry'){if(!u.pause){u.pause=A.t;}if(A.t-u.pause>1.2){u.pause=null;u.after=null;u.target=u.home.clone();setAct(a,'carry',30);}}
+        else if(A.type==='carry'){setAct(a,'pour',3);}
+        else{setAct(a,'idle',2);}}
+      if(A.t>A.dur&&dist>.06){a.position.copy(u.target);} }
+    else{
+      if(a!==teacher3&&!u.live)a.rotation.y=Math.PI;
+      if(A.type==='idle'){L.rotation.x=-.2+Math.sin(u.phase*2)*.05;R.rotation.x=-.3+Math.sin(u.phase*2.3)*.05;R.rotation.z=0;}
+      else if(A.type==='stir'){L.rotation.x=-.3;R.rotation.x=-1.25+Math.sin(u.phase*9)*.1;R.rotation.z=Math.cos(u.phase*9)*.22;}
+      else if(A.type==='pour'){L.rotation.x=-.4;R.rotation.x=-1.75;R.rotation.z=-.55;if(A.t>1.3&&!u.poured){u.poured=true;u.lq.material.color.set(rnd(['#2f8fd8','#f05fa8','#f9d71c','#4fb14a','#e23b3b','#6a1b9a','#bfe6ff','#8b0000','#1b1f4a']));}if(A.t>=A.dur)u.poured=false;}
+      else if(A.type==='write'){a.rotation.x=.16;L.rotation.x=-.9;R.rotation.x=-1.0+Math.sin(u.phase*11)*.06;R.rotation.z=Math.sin(u.phase*5.5)*.08;}
+      else if(A.type==='observe'){a.rotation.x=.24;L.rotation.x=-.8;R.rotation.x=-.8;u.head.position.y=1.6+Math.sin(u.phase*3)*.01;}
+      else if(A.type==='heat'){const fl=benchFlame[u.bench];if(fl)fl.visible=true;L.rotation.x=-.5;R.rotation.x=-1.1+Math.sin(u.phase*4)*.05;if(fl)fl.scale.set(1+Math.sin(t*25)*.08,1+Math.sin(t*31)*.1,1);if(A.t>=A.dur&&fl)fl.visible=false;}
+      else if(A.type==='talk'||A.type==='reply'){const tgt=u.bench===0&&A.type==='talk'?camera.position:(u.partner?u.partner.position:null);if(tgt)faceTo(a,tgt);L.rotation.x=-.2;R.rotation.x=-.6+Math.sin(u.phase*6)*.2;
+        if(!u.spoke){u.spoke=true;const line=u.line||rnd(PAIR_TALK);if(A.type==='talk'){if(u.bench===0){say(u.id,line[0]);}else{talkBubble(a,line[0]);}if(u.partner&&u.partner.userData.act.type!=='walk'&&u.partner.userData.act.type!=='carry'){const pa=u.partner;setTimeout(()=>{pa.userData.line=line;setAct(pa,'reply',3.5);},1800);}}
+          else{if(u.bench===0)say(u.id,line[1]);else talkBubble(a,line[1]);}}
+        if(A.t>=A.dur)u.spoke=false;}
+      else if(A.type==='board'){a.rotation.y=Math.PI;L.rotation.x=-.3;R.rotation.x=-2.2+Math.sin(u.phase*7)*.08;R.rotation.z=Math.sin(u.phase*3.5)*.15;}
+      if(A.t>=A.dur)chooseAct(a);
+    }
+    if(u.talk>0){u.talk-=dt;u.head.position.y=1.6+Math.sin(u.phase*20)*.012;}else if(A.type!=='observe')u.head.position.y=1.6;
+  });
+}
 
 /* ---------- pickable items, apparatus rack ---------- */
 function registerPick(group,info){group.userData.pick=info;group.traverse(o=>{if(o.isMesh){o.userData.pickRoot=group;}});pickables.push(group);}
@@ -1122,20 +1187,7 @@ function loop(){
   steam3.forEach(s=>{s.visible=beakState.boil;if(s.visible){s.userData.y+=.25*dt;if(s.userData.y>.5)s.userData.y=0;s.position.set(s.userData.x,beakState.h+.1+s.userData.y,0);s.material.opacity=.45*(1-s.userData.y/.5);}});
   if(player.stir>0){player.stir-=dt;beak3.rod.visible=true;beak3.rod.position.x=Math.cos(t*10)*.08;beak3.rod.position.z=Math.sin(t*10)*.08;}else beak3.rod.visible=false;
   if(flameMesh&&flameMesh.visible){flameMesh.scale.set(1+Math.sin(t*25)*.08,1+Math.sin(t*31)*.1,1);flameLight.intensity=1.2+Math.sin(t*40)*.2;}
-  [...mates3,teacher3,...Object.values(liveAv)].forEach(a=>{const u=a.userData;u.phase+=dt;u.next-=dt;
-    if(u.next<=0){u.next=8+Math.random()*18;const q=Math.random();
-      if(a===teacher3)u.target=q<.5?u.home.clone():new THREE.Vector3(rnd([-2.6,2.6]),0,rnd([-1.75,1.75,5.2]));
-      else if(u.live)u.target=q<.6?u.home.clone():new THREE.Vector3(u.home.x+(Math.random()-.5)*2.5,0,u.home.z+(Math.random()-.5)*1.5);
-      else u.target=q<.6?u.home.clone():q<.85?new THREE.Vector3(-7+Math.random()*7,0,-6.2):new THREE.Vector3(u.home.x+(Math.random()-.5)*1.2,0,u.home.z+.5);
-      if(a!==teacher3&&Math.random()<.5)u.lq.material.color.set(rnd(['#2f8fd8','#f05fa8','#f9d71c','#4fb14a','#e23b3b','#6a1b9a','#bfe6ff','#8b0000']));}
-    const d=new THREE.Vector3().subVectors(u.target,a.position);const dist=d.length();
-    if(dist>.05){d.normalize();a.position.addScaledVector(d,Math.min(1.1*dt,dist));a.rotation.y=Math.atan2(d.x,d.z);const sw=Math.sin(u.phase*7);u.legs[0].rotation.x=sw*.5;u.legs[1].rotation.x=-sw*.5;u.arms[0].rotation.x=-sw*.4;u.arms[1].rotation.x=sw*.4;}
-    else{a.rotation.y=Math.PI;u.legs[0].rotation.x=u.legs[1].rotation.x=0;u.arms[0].rotation.x=-.3;u.arms[1].rotation.x=-1.1+Math.sin(u.phase*5)*.12;u.arms[1].rotation.z=Math.sin(u.phase*5)*.15;}
-    if(u.talk>0){u.talk-=dt;u.head.position.y=1.6+Math.sin(u.phase*20)*.012;}else u.head.position.y=1.6;
-  });
-  for(let i=anims.length-1;i>=0;i--){const a=anims[i];const p=Math.min(1,(performance.now()-a.start)/1000/a.dur);a.fn(p<.5?2*p*p:-1+(4-2*p)*p);if(p>=1){anims.splice(i,1);a.done&&a.done();}}
-  if(held&&!busy){hand.position.y=-.32+Math.sin(t*2)*.01;}
-  updateHover();
+  animPeople(dt,t);
   if(clockHands){const d=new Date();clockHands[0].rotation.z=-((d.getHours()%12)*30+d.getMinutes()/2)*Math.PI/180;clockHands[1].rotation.z=-d.getMinutes()*6*Math.PI/180;}
   if(stereoMode==='anaglyph'&&anaglyph)anaglyph.render(scene,camera);else if((stereoMode==='sbs'||stereoMode==='vr')&&stereoFx)stereoFx.render(scene,camera);else if(stereoMode==='tb'&&tbFx)tbFx.render(scene,camera);else if(stereoMode==='rows'&&rowFx)rowFx.render(scene,camera);else if(stereoMode==='cross'&&crossFx)crossFx.render(scene,camera);else if(stereoMode==='wiggle'&&wiggleFx)wiggleFx.render(scene,camera);else renderer.render(scene,camera);
 }
