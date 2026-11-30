@@ -56,7 +56,9 @@
   .topbar>*{pointer-events:auto}
   .topbar h2{font-size:17px}
   .badge{display:flex;align-items:center;gap:10px;background:#ffffff1c;padding:6px 12px;border-radius:12px;font-size:12.5px;backdrop-filter:blur(6px)}
-  .badge .avatar{width:30px;height:30px;border-radius:50%;background:var(--accent2);color:#2b2420;display:grid;place-items:center;font-weight:700}
+  .badge .avatar{width:30px;height:30px;border-radius:50%;background:var(--accent2);color:#2b2420;display:grid;place-items:center;font-weight:700;overflow:hidden;background-size:cover;background-position:center}
+  .notein{display:flex;gap:6px;margin-bottom:8px;flex:none}.notein input{flex:1;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;font:inherit;font-size:13px}
+  .faces{flex:none;margin-top:8px;border-top:1px solid var(--line);padding-top:8px}.faces summary{font-size:12px;font-weight:600;cursor:pointer;color:var(--muted)}.faces .row2{display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0}.faces .row2 span{width:70px}.faces .row2 i{width:22px;height:22px;border-radius:50%;background:#ddd center/cover;flex:none}.faces input{font-size:11px;flex:1;min-width:0}
   .badge small{display:block;opacity:.75;font-size:10.5px}
   .helpkeys{font-size:11px;opacity:.8;background:#0006;padding:6px 10px;border-radius:8px}
 
@@ -159,6 +161,7 @@
         <div class="field"><label>Roll number</label><input id="f-roll" placeholder="23"></div>
         <div class="field"><label>School</label><input id="f-school" placeholder="School name"></div>
       </div>
+      <div class="field"><label>Your photo (optional — shown on your avatar)</label><input type="file" id="f-photo" accept="image/*" style="padding:8px"></div>
       <div class="err" id="f-err"></div>
       <button class="btn primary" type="submit">Sign register &amp; enter lab →</button>
       <div class="hint">Inside: drag to look around · W A S D / arrow keys to walk · click bottles in the shelf list to add them to your beaker. Your classmates and teacher work around you, talk to you and answer your questions.</div>
@@ -189,7 +192,7 @@
     <div class="tabpane" id="t-chat">
       <div class="simnote" id="livestatus">Connecting to the shared class chat…</div>
       <div class="simnote" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" id="simtoggle" checked> Class chatter</label><button class="btn ghost" id="voices" style="padding:3px 8px;font-size:11px">🔇 Voices off</button><span id="online"></span></div><div class="chatlog" id="chatlog"></div><form class="chatin" id="chatform"><input id="chatinput" placeholder="Say something to the class…" maxlength="160"><button class="btn primary" type="submit">Send</button></form></div>
-    <div class="tabpane" id="t-note"><div class="notebook" id="notebook"></div></div>
+    <div class="tabpane" id="t-note"><form class="notein" id="noteform"><input id="noteinput" placeholder="Write your own note…" maxlength="300"><button class="btn primary" type="submit">Add</button></form><div class="notebook" id="notebook"></div><details class="faces" id="faces"><summary>📷 Class faces — upload photos for your classmates</summary><div id="facelist"></div></details></div>
     <div class="panel-foot"><button class="btn ghost" id="copynote" style="flex:1">📋 Notebook</button><button class="btn ghost" id="copychat" style="flex:1">💬 Chat</button><button class="btn ghost" id="copylink" style="flex:1">🔗 Lab link</button><button class="btn ghost" id="clearnote">Clear</button></div>
   </div>
 
@@ -426,7 +429,7 @@ $('#signin').addEventListener('submit',e=>{
   if(!cls) return $('#f-err').textContent='Please select your class.';
   student={name,cls,section:$('#f-section').value.trim(),roll:$('#f-roll').value.trim(),school:$('#f-school').value.trim(),time:new Date()};
   try{localStorage.setItem('vlab-student',JSON.stringify(student));}catch(_){}
-  $('#b-name').textContent=name; $('#b-avatar').textContent=name[0].toUpperCase();
+  $('#b-name').textContent=name; $('#b-avatar').textContent=name[0].toUpperCase();if(FACES.me){$('#b-avatar').style.backgroundImage='url('+FACES.me+')';$('#b-avatar').textContent='';}buildFaceList();
   $('#b-meta').textContent=[cls+(student.section?'-'+student.section:''),student.roll?'Roll '+student.roll:'',student.school].filter(Boolean).join(' · ');
   $('#door').classList.add('open');
   setTimeout(()=>{ $('#entrance').classList.add('hide'); $('#lab').classList.add('show');
@@ -436,6 +439,13 @@ $('#signin').addEventListener('submit',e=>{
 try{const s=JSON.parse(localStorage.getItem('vlab-student')||'null'); if(s){$('#f-name').value=s.name;$('#f-class').value=s.cls;$('#f-section').value=s.section;$('#f-roll').value=s.roll;$('#f-school').value=s.school;}}catch(_){}
 $('#leave').onclick=()=>location.reload();
 function first(){ return student.name.split(' ')[0]; }
+function fileToThumb(file,size,cb){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d');const sc=Math.max(size/im.width,size/im.height);const w=im.width*sc,h=im.height*sc;g.drawImage(im,(size-w)/2,(size-h)/2,w,h);cb(c.toDataURL('image/jpeg',.8));};im.src=r.result;};r.readAsDataURL(file);}
+let FACES={};try{FACES=JSON.parse(localStorage.getItem('vlab-faces')||'{}')||{};}catch(_){}
+function saveFaces(){try{localStorage.setItem('vlab-faces',JSON.stringify(FACES));}catch(_){}}
+$('#f-photo').onchange=e=>{const f=e.target.files[0];if(f)fileToThumb(f,96,d=>{FACES.me=d;saveFaces();});};
+$('#noteform').addEventListener('submit',e=>{e.preventDefault();const t=$('#noteinput').value.trim();if(!t)return;$('#noteinput').value='';note('✍ '+t);toast('Note added.');});
+function buildFaceList(){const el=$('#facelist');el.innerHTML='';const all=[{id:'me',name:'You'},...MATES,{id:'teacher',name:TEACHER.name}];all.forEach(p=>{const r=document.createElement('div');r.className='row2';const i=document.createElement('i');if(FACES[p.id])i.style.backgroundImage='url('+FACES[p.id]+')';const sp=document.createElement('span');sp.textContent=p.name;const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.onchange=()=>{const f=inp.files[0];if(f)fileToThumb(f,128,d=>{FACES[p.id]=d;saveFaces();i.style.backgroundImage='url('+d+')';applyFace(p.id,d);toast('Photo set for '+p.name);});};
+  const x=document.createElement('button');x.className='btn ghost';x.style.cssText='padding:2px 6px;font-size:11px';x.textContent='✕';x.onclick=()=>{delete FACES[p.id];saveFaces();i.style.backgroundImage='';applyFace(p.id,null);};r.append(i,sp,inp,x);el.appendChild(r);});}
 function showErr(err){ const d=document.createElement('div'); d.style.cssText='position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;color:#c63d3d;padding:14px 18px;border-radius:12px;z-index:60;font-size:13px;max-width:420px;box-shadow:0 10px 30px #0008'; d.innerHTML='<b>3D view could not start.</b><br>'+(err&&err.message||err)+'<br><small style="color:#5d6b6b">The reagents, experiments, chat and notebook still work.</small>'; document.body.appendChild(d); console.error(err); }
 addEventListener('error',e=>{ if($('#lab').classList.contains('show')&&!showErr.done){ showErr.done=true; showErr(e.error||e.message); } });
 
@@ -691,7 +701,7 @@ async function initLive(){
     addEventListener('pagehide',()=>{if(live.ref&&live.writable!==false){try{live.ref.set(meDoc(false));}catch(_){}}});
   }catch(e){setLiveStatus('Shared class chat unavailable. Your classmates are still here.');}
 }
-function meDoc(online){return {name:student.name,cls:student.cls+(student.section?'-'+student.section:''),msgs:live.myMsgs.slice(-40),seen:Date.now(),online:!!online};}
+function meDoc(online){return {name:student.name,cls:student.cls+(student.section?'-'+student.section:''),msgs:live.myMsgs.slice(-40),seen:Date.now(),online:!!online,photo:(FACES.me&&FACES.me.length<40000)?FACES.me:''};}
 let writing=false,writeAgain=false;
 async function writeMe(online){
   if(!live.ref||live.writable===false)return;
@@ -705,7 +715,7 @@ function liveSend(text){if(!live.ref)return;live.myMsgs.push({t:Date.now(),text:
 function onRoom(snap){
   const now=Date.now(),fresh=[],online=[];
   snap.docs.forEach(d=>{if(!d.exists||d.id===live.uid)return;const v=d.data()||{};const name=String(v.name||'Someone').slice(0,40),cls=String(v.cls||'').slice(0,20);
-    const isOn=!!v.online&&(now-(+v.seen||0))<30*60*1000;live.people[d.id]={name,cls,online:isOn};if(isOn)online.push(name);
+    const isOn=!!v.online&&(now-(+v.seen||0))<30*60*1000;const photo=(typeof v.photo==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v.photo)&&v.photo.length<40000)?v.photo:null;live.people[d.id]={name,cls,online:isOn,photo};if(isOn)online.push(name);
     (Array.isArray(v.msgs)?v.msgs:[]).slice(-40).forEach(m=>{if(!m||typeof m.text!=='string')return;const key=d.id+'|'+(+m.t||0)+'|'+m.text;if(live.seen.has(key))return;live.seen.add(key);fresh.push({id:d.id,name,t:+m.t||0,text:m.text.slice(0,160)});});});
   fresh.sort((a,b)=>a.t-b.t).forEach(m=>{const d=document.createElement('div');d.className='msg live';const b=document.createElement('b');b.textContent=m.name;d.appendChild(b);d.appendChild(document.createTextNode(m.text));$('#chatlog').appendChild(d);
     if(!$('#t-chat').classList.contains('on')){unread++;$('#unread').textContent=unread;$('#unread').style.display='inline';}
@@ -818,14 +828,29 @@ function mkPerson(p,isTeacher){
   // head
   mesh(new THREE.CylinderGeometry(.05,.06,.08,10),skin,0,1.44,0,g);
   const head=mesh(new THREE.SphereGeometry(.15,20,16),skin,0,1.6,0,g);g.userData.head=head;
-  const hair=mesh(new THREE.SphereGeometry(.155,20,16,0,Math.PI*2,0,Math.PI*.55),M({color:p.hair,roughness:.9}),0,1.6,-.01,g);
+  const hair=mesh(new THREE.SphereGeometry(.158,20,16,0,Math.PI*2,0,Math.PI*.42),M({color:p.hair,roughness:.9}),0,1.6,-.02,g);const hairBack=mesh(new THREE.SphereGeometry(.156,20,16,Math.PI*.75,Math.PI*1.5,Math.PI*.4,Math.PI*.3),M({color:p.hair,roughness:.9}),0,1.6,-.02,g);
   if(!isTeacher&&p.girl)cyl(.04,.06,.3,M({color:p.hair}),0,1.45,-.14,g,8);// ponytail
-  [-.05,.05].forEach(x=>{mesh(new THREE.SphereGeometry(.016,8,8),M({color:0x111111}),x,1.62,.14,g);});
-  mesh(new THREE.BoxGeometry(.06,.02,.02),M({color:0xc98a7a}),0,1.55,.145,g);// mouth
-  const gog=M({color:0x9fd3c7,transparent:true,opacity:.6,roughness:.1});[-.055,.055].forEach(x=>{const t=mesh(new THREE.TorusGeometry(.04,.012,8,16),M({color:0x333333}),x,1.63,.14,g);const lens=mesh(new THREE.CircleGeometry(.038,16),gog,x,1.63,.145,g);});
+  const face=mesh(new THREE.SphereGeometry(.1535,32,24,Math.PI/2-.85,1.7,Math.PI/2-.9,1.75),new THREE.MeshStandardMaterial({map:flipTex(faceTex(p,isTeacher)),transparent:true,roughness:.8}),0,1.6,0,g,false);g.userData.face=face;
+  const gog=M({color:0xbfe8e0,transparent:true,opacity:.18,roughness:.05});[-.055,.055].forEach(x=>{const t=mesh(new THREE.TorusGeometry(.04,.012,8,16),M({color:0x333333}),x,1.63,.14,g);const lens=mesh(new THREE.CircleGeometry(.038,16),gog,x,1.63,.145,g);});
   const strap=mesh(new THREE.TorusGeometry(.15,.01,6,24),M({color:0x333333}),0,1.63,0,g);strap.rotation.x=Math.PI/2;
   g.add(label(p.name,isTeacher?'#7a1f3d':'#0e7c6b'));const bub=label('','#333',true);bub.position.y=2.3;bub.visible=false;g.add(bub);g.userData.bubble=bub;g.userData.id=p.id;g.userData.name=p.name;return g;
 }
+function faceTex(p,isTeacher){const seed=[...String(p.id||'x')].reduce((a,c)=>a+c.charCodeAt(0),0);const R=n=>((seed*9301+49297*n)%233280)/233280;
+  return tex(256,320,(g,w,h)=>{g.clearRect(0,0,w,h);const sk='#'+(p.skin||0xd9a37a).toString(16).padStart(6,'0');
+    g.fillStyle=sk;roundRect(g,8,8,w-16,h-16,110);g.fill();
+    const sh=g.createRadialGradient(128,150,40,128,150,170);sh.addColorStop(0,'rgba(255,255,255,.18)');sh.addColorStop(1,'rgba(0,0,0,.18)');g.fillStyle=sh;roundRect(g,8,8,w-16,h-16,110);g.fill();
+    const ey=138,ex=46+R(1)*6;[-1,1].forEach(sd=>{const x=128+sd*ex;g.fillStyle='#fff';g.beginPath();g.ellipse(x,ey,22,13,0,0,7);g.fill();g.fillStyle=['#3b2a1a','#1f3d6b','#2f5f3a','#111'][Math.floor(R(2)*4)];g.beginPath();g.arc(x+sd*2,ey+1,9,0,7);g.fill();g.fillStyle='#000';g.beginPath();g.arc(x+sd*2,ey+1,4.5,0,7);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(x+sd*2-3,ey-3,2,0,7);g.fill();
+      g.strokeStyle='#2b1a0a';g.lineWidth=p.girl?5:7;g.beginPath();g.moveTo(x-22,ey-26+R(3)*4);g.quadraticCurveTo(x,ey-36,x+22,ey-28);g.stroke();
+      if(p.girl){g.lineWidth=2.5;for(let k=-2;k<=2;k++){g.beginPath();g.moveTo(x+k*8,ey-12);g.lineTo(x+k*9,ey-19);g.stroke();}}});
+    g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=4;g.beginPath();g.moveTo(124,160);g.quadraticCurveTo(116,196,130,200);g.stroke();
+    g.fillStyle=p.girl?'#c0392b':'#9a5a4a';g.beginPath();g.ellipse(128,236,p.girl?26:22,p.girl?9:7,0,0,Math.PI);g.fill();g.fillStyle='#fff';g.fillRect(110,232,36,5);
+    g.fillStyle='rgba(255,120,120,.18)';[-1,1].forEach(sd=>{g.beginPath();g.arc(128+sd*62,200,20,0,7);g.fill();});
+    if(isTeacher){g.strokeStyle='#333';g.lineWidth=3;[-1,1].forEach(sd=>{g.beginPath();g.ellipse(128+sd*ex,ey,30,20,0,0,7);g.stroke();});g.beginPath();g.moveTo(128-ex+30,ey);g.lineTo(128+ex-30,ey);g.stroke();}
+  });}
+function flipTex(t){t.wrapS=THREE.RepeatWrapping;t.repeat.x=-1;t.offset.x=1;return t;}
+function setFacePhoto(a,dataUrl){const f=a.userData.face;if(!f)return;if(!dataUrl){f.material.map=flipTex(faceTex({id:a.userData.id,skin:0xd9a37a,girl:false},false));f.material.needsUpdate=true;return;}
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=256;c.height=320;const g=c.getContext('2d');g.save();roundRect(g,8,8,240,304,110);g.clip();const sc=Math.max(240/im.width,304/im.height);g.drawImage(im,128-im.width*sc/2,160-im.height*sc/2,im.width*sc,im.height*sc);g.restore();const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;f.material.map=flipTex(t);f.material.needsUpdate=true;};im.src=dataUrl;}
+function applyFace(id,d){if(!scene)return;if(id==='me'){Object.values(liveAv).forEach(()=>{});return;}const a=id==='teacher'?teacher3:mates3.find(m=>m.userData.id===id);if(!a)return;if(d)setFacePhoto(a,d);else{const p=id==='teacher'?TEACHER:MATES.find(m=>m.id===id);a.userData.face.material.map=flipTex(faceTex(p,id==='teacher'));a.userData.face.material.needsUpdate=true;}}
 function label(text,color,isBubble){
   const c=document.createElement('canvas');c.width=512;c.height=isBubble?128:64;const g=c.getContext('2d');
   if(isBubble){if(text){g.fillStyle='#fff';roundRect(g,8,8,496,96,24);g.fill();g.fillStyle='#222';g.font='26px Inter,sans-serif';g.textAlign='center';wrap(g,text,256,48,470,30);}}
@@ -935,6 +960,7 @@ function init3D(){
     a.userData.lq=benchLq[m.bench]||{material:{color:{set(){}}}};a.userData.bench=m.bench;a.userData.act={type:'idle',t:0,dur:2+Math.random()*4};scene.add(a);mates3.push(a);});
   mates3.forEach(a=>{a.userData.partner=mates3.find(b=>b!==a&&b.userData.bench===a.userData.bench)||null;});
   teacher3=mkPerson(TEACHER,true);teacher3.position.set(3.6,0,-4.9);teacher3.userData.home=teacher3.position.clone();teacher3.userData.target=teacher3.position.clone();teacher3.userData.phase=0;teacher3.userData.next=8;teacher3.userData.act={type:'board',t:0,dur:8};scene.add(teacher3);
+  Object.entries(FACES).forEach(([id,d])=>{if(id!=='me')applyFace(id,d);});
   // controls
   let drag=false,lx=0,ly=0;
   let sx=0,sy=0,moved=0;const down=(x,y)=>{drag=true;lx=x;ly=y;sx=x;sy=y;moved=0;cv.classList.add('drag');},move=(x,y)=>{pointer.set((x/innerWidth)*2-1,-(y/innerHeight)*2+1);pointer.px=x;pointer.py=y;if(!drag)return;moved+=Math.abs(x-lx)+Math.abs(y-ly);player.yaw-=(x-lx)*.004;player.pitch=Math.max(-1.2,Math.min(.6,player.pitch-(y-ly)*.004));lx=x;ly=y;},up=()=>{if(drag&&moved<8)clickPick();drag=false;cv.classList.remove('drag');};
@@ -958,7 +984,7 @@ function syncLiveAvatars(){
   Object.entries(live.people).forEach(([id,p])=>{
     if(p.online&&!liveAv[id]){const i=Object.keys(liveAv).length%LIVE_SPOTS.length;const sp=LIVE_SPOTS[i];
       const a=mkPerson({id:'live-'+id,name:p.name,hair:rnd([0x2b1a0a,0x111111,0x4a2a10,0x3a2414]),skin:rnd([0xd9a37a,0xa8744f,0xc78f66,0x8f5a3a,0xe3b38f]),shirt:rnd([0xe05a7a,0x3b6fd8,0x7a4fd6,0x2fa36b,0xf0a030])},false);
-      a.position.set(sp[0],0,sp[1]);a.userData.home=a.position.clone();a.userData.target=a.position.clone();a.userData.phase=Math.random()*6;a.userData.next=6+Math.random()*10;a.userData.live=true;a.userData.lq={material:{color:{set(){}}}};a.userData.act={type:'idle',t:0,dur:5};a.userData.name=p.name;scene.add(a);liveAv[id]=a;}
+      a.position.set(sp[0],0,sp[1]);a.userData.home=a.position.clone();a.userData.target=a.position.clone();a.userData.phase=Math.random()*6;a.userData.next=6+Math.random()*10;a.userData.live=true;a.userData.lq={material:{color:{set(){}}}};a.userData.act={type:'idle',t:0,dur:5};a.userData.name=p.name;scene.add(a);liveAv[id]=a;if(p.photo)setFacePhoto(a,p.photo);}
     if(!p.online&&liveAv[id]){scene.remove(liveAv[id]);delete liveAv[id];}
   });
 }
